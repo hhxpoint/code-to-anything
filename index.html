@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code → anything · 代码即通用中间表示</title>
+<meta name="description" content="code2anything 探索：代码生成视频、3D/CAD、音乐、矢量图。纯前端单文件 demo，每日自动迭代。">
+<style>
+  :root {
+    --bg: #05060b;
+    --panel: #0b0e17;
+    --line: rgba(148,163,184,.14);
+    --ink: #e6eaf3;
+    --dim: #8b96ac;
+    --cyan: #38bdf8;
+    --violet: #a78bfa;
+    --pink: #f472b6;
+    --green: #34d399;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(52% 42% at 18% -4%, rgba(56,189,248,.13), transparent 70%),
+      radial-gradient(46% 38% at 86% 4%, rgba(167,139,250,.12), transparent 70%),
+      radial-gradient(40% 30% at 60% 108%, rgba(244,114,182,.07), transparent 70%);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .5;
+    background-image:
+      linear-gradient(rgba(148,163,184,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,.045) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(75% 60% at 50% 0%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(75% 60% at 50% 0%, #000 30%, transparent 100%);
+  }
+  .wrap { position: relative; width: min(1120px, 92vw); margin: 0 auto; }
+  a { color: inherit; }
+
+  /* ---------- nav ---------- */
+  nav {
+    display: flex; align-items: center; gap: 20px;
+    padding: 22px 0 8px;
+  }
+  .brand {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-weight: 700; font-size: 15px; letter-spacing: .02em;
+    text-decoration: none;
+  }
+  .brand span { color: var(--cyan); }
+  nav .links { margin-left: auto; display: flex; gap: 18px; font-size: 13px; }
+  nav .links a { color: var(--dim); text-decoration: none; transition: color .15s; }
+  nav .links a:hover { color: var(--ink); }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 84px 0 64px; max-width: 860px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    color: var(--cyan); letter-spacing: .14em;
+    border: 1px solid rgba(56,189,248,.3);
+    background: rgba(56,189,248,.07);
+    padding: 5px 12px; border-radius: 999px;
+  }
+  .eyebrow i {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+  h1 {
+    margin: 22px 0 18px;
+    font-size: clamp(34px, 5.6vw, 62px);
+    line-height: 1.12;
+    letter-spacing: -.015em;
+    font-weight: 800;
+  }
+  h1 .grad {
+    background: linear-gradient(100deg, #7dd3fc 0%, #a78bfa 46%, #f472b6 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .sub {
+    color: var(--dim);
+    font-size: clamp(15px, 1.9vw, 18px);
+    max-width: 640px;
+    margin: 0 0 30px;
+  }
+  .sub b { color: var(--ink); font-weight: 600; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 22px; border-radius: 10px;
+    font-size: 14px; font-weight: 600; text-decoration: none;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    transition: transform .15s, border-color .15s, background .15s;
+  }
+  .btn:hover { transform: translateY(-1px); border-color: rgba(56,189,248,.6); }
+  .btn.solid {
+    background: linear-gradient(120deg, rgba(56,189,248,.9), rgba(167,139,250,.9));
+    color: #06080f; border: 0;
+  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 30px; }
+  .chip {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 12px;
+    background: rgba(255,255,255,.02);
+  }
+  .chip b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- section ---------- */
+  section { padding: 34px 0; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
+  .sec-head h2 { margin: 0; font-size: 20px; letter-spacing: .01em; }
+  .sec-head .hint { color: var(--dim); font-size: 13px; }
+
+  /* ---------- demo cards ---------- */
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .card {
+    position: relative;
+    display: flex; flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0) 40%), var(--panel);
+    overflow: hidden;
+    text-decoration: none;
+    transition: transform .18s, border-color .18s, box-shadow .18s;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(56,189,248,.45);
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  .thumb { height: 150px; position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .thumb .mono {
+    position: absolute; left: 14px; top: 12px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; color: rgba(230,234,243,.5); letter-spacing: .06em;
+  }
+  .card-body { padding: 16px 18px 18px; }
+  .card-body h3 {
+    margin: 0 0 6px; font-size: 16px;
+    font-family: ui-monospace, Consolas, monospace;
+    letter-spacing: .01em;
+  }
+  .card-body h3 em { font-style: normal; color: var(--dim); font-size: 12px; margin-left: 8px; font-family: "Segoe UI", "PingFang SC", sans-serif; font-weight: 400; }
+  .card-body p { margin: 0; color: var(--dim); font-size: 13.5px; }
+  .tags { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .tag {
+    font-size: 11px; font-family: ui-monospace, Consolas, monospace;
+    color: var(--dim); border: 1px solid var(--line);
+    padding: 2px 8px; border-radius: 6px;
+  }
+  .go {
+    position: absolute; right: 14px; bottom: 14px;
+    font-size: 13px; color: var(--cyan);
+    opacity: 0; transform: translateX(-4px);
+    transition: opacity .18s, transform .18s;
+  }
+  .card:hover .go { opacity: 1; transform: translateX(0); }
+
+  /* CSS art per card */
+  .art-video { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 5px; padding: 34px 16px 14px; }
+  .art-video span {
+    flex: 1; border-radius: 3px 3px 0 0;
+    background: linear-gradient(180deg, rgba(56,189,248,.85), rgba(56,189,248,.12));
+    animation: eq 2.8s ease-in-out infinite;
+    transform-origin: bottom;
+  }
+  @keyframes eq {
+    0%,100% { height: 22%; } 25% { height: 62%; } 50% { height: 40%; } 75% { height: 84%; }
+  }
+  .art-3d {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .art-3d .ring {
+    position: absolute; border: 1px solid rgba(240,180,106,.4); border-radius: 50%;
+    width: 220px; height: 90px;
+    transform: rotateX(62deg) rotateZ(var(--r, 0deg));
+    box-shadow: 0 0 24px rgba(240,180,106,.08) inset;
+  }
+  .art-3d .ring:nth-child(2) { width: 170px; height: 66px; --r: 24deg; border-color: rgba(240,180,106,.28); }
+  .art-3d .ring:nth-child(3) { width: 120px; height: 44px; --r: 48deg; border-color: rgba(240,180,106,.2); }
+  .art-3d .core {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #ffe1b3, #d98e3f 68%, #7c4a12);
+    box-shadow: 0 0 40px rgba(240,180,106,.4);
+  }
+  .art-music { position: absolute; inset: 0; display: flex; align-items: center; gap: 4px; padding: 30px 18px 22px; }
+  .art-music span {
+    flex: 1; border-radius: 3px;
+    background: linear-gradient(180deg, rgba(167,139,250,.9), rgba(244,114,182,.25));
+    animation: eq2 1.9s ease-in-out infinite;
+    animation-delay: calc(var(--d) * -0.23s);
+    height: 30%;
+    align-self: center;
+  }
+  @keyframes eq2 {
+    0%,100% { height: 18%; } 30% { height: 74%; } 55% { height: 34%; } 80% { height: 58%; }
+  }
+  .art-svg {
+    position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(115deg, transparent 0 9px, rgba(52,211,153,.16) 9px 10px),
+      repeating-linear-gradient(25deg, transparent 0 14px, rgba(56,189,248,.14) 14px 15px),
+      repeating-linear-gradient(160deg, transparent 0 22px, rgba(167,139,250,.10) 22px 23px);
+    mask-image: radial-gradient(80% 80% at 50% 45%, #000 40%, transparent 100%);
+    -webkit-mask-image: radial-gradient(80% 80% at 50% 45%, #000 40%, transparent 100%);
+  }
+  .art-svg::after {
+    content: "";
+    position: absolute; left: 50%; top: 46%;
+    width: 150px; height: 150px; translate: -50% -50%;
+    border-radius: 50%;
+    border: 1px solid rgba(52,211,153,.35);
+    box-shadow: 0 0 0 18px rgba(52,211,153,.05), 0 0 60px rgba(52,211,153,.12);
+  }
+
+  /* ---------- why ---------- */
+  .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .why .cell {
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel); padding: 20px;
+  }
+  .why .cell .k {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; color: var(--cyan); letter-spacing: .1em;
+  }
+  .why .cell h3 { margin: 8px 0 6px; font-size: 15.5px; }
+  .why .cell p { margin: 0; color: var(--dim); font-size: 13px; }
+
+  /* ---------- docs ---------- */
+  .docs { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+  .doc-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 15px 20px;
+    text-decoration: none;
+    border-bottom: 1px solid var(--line);
+    transition: background .15s;
+  }
+  .doc-row:last-child { border-bottom: 0; }
+  .doc-row:hover { background: rgba(56,189,248,.05); }
+  .doc-row .n {
+    font-family: ui-monospace, Consolas, monospace;
+    color: var(--dim); font-size: 12px; width: 26px;
+  }
+  .doc-row .t { font-size: 14.5px; font-weight: 600; }
+  .doc-row .d { color: var(--dim); font-size: 13px; margin-left: auto; text-align: right; }
+  .doc-row .arrow { color: var(--cyan); margin-left: 8px; }
+
+  footer {
+    margin-top: 30px;
+    border-top: 1px solid var(--line);
+    padding: 26px 0 44px;
+    color: var(--dim);
+    font-size: 12.5px;
+    display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  footer .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+    .why { grid-template-columns: 1fr; }
+    .hero { padding: 60px 0 44px; }
+    nav .links { display: none; }
+    .doc-row .d { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <nav>
+    <a class="brand" href="./">code <span>→</span> anything</a>
+    <div class="links">
+      <a href="#demos">演示</a>
+      <a href="#why">为什么</a>
+      <a href="#docs">文档</a>
+      <a href="https://github.com/hhxpoint/code-to-anything" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <span class="eyebrow"><i></i>CODE2ANYTHING · 每日 11:00 自动迭代</span>
+    <h1>生成程序，<span class="grad">而不是像素。</span></h1>
+    <p class="sub">
+      代码是最紧凑、可编辑、可验证、可确定性渲染的<b>通用中间表示</b>。
+      这里追踪 code→video / 3D / music / SVG 的前沿，
+      并把每个方向落成一个<b>浏览器里一分钟跑通的单文件 demo</b>。
+    </p>
+    <div class="cta">
+      <a class="btn solid" href="#demos">浏览演示 ↓</a>
+      <a class="btn" href="https://github.com/hhxpoint/code-to-anything" target="_blank" rel="noopener">GitHub 仓库</a>
+    </div>
+    <div class="chips">
+      <span class="chip"><b>video</b> · Manim / Code2Video</span>
+      <span class="chip"><b>3D / CAD</b> · CadQuery / BenchCAD</span>
+      <span class="chip"><b>music</b> · Strudel / live coding</span>
+      <span class="chip"><b>SVG</b> · Qwen-SVG / StarVector</span>
+      <span class="chip"><b>UI</b> · generative UI（追踪中）</span>
+    </div>
+  </header>
+
+  <section id="demos">
+    <div class="sec-head">
+      <h2>演示</h2>
+      <span class="hint">全部纯前端 · 零构建 · 无 API Key · 可导出真实产物</span>
+    </div>
+    <div class="grid">
+
+      <a class="card" href="demos/code2video/">
+        <div class="thumb">
+          <span class="mono">render = f(code, t)</span>
+          <div class="art-video">
+            <span style="animation-delay:-0.2s"></span><span style="animation-delay:-1.1s"></span>
+            <span style="animation-delay:-0.6s"></span><span style="animation-delay:-1.7s"></span>
+            <span style="animation-delay:-0.9s"></span><span style="animation-delay:-1.4s"></span>
+            <span style="animation-delay:-0.3s"></span><span style="animation-delay:-1.9s"></span>
+            <span style="animation-delay:-0.7s"></span><span style="animation-delay:-1.2s"></span>
+            <span style="animation-delay:-1.6s"></span><span style="animation-delay:-0.5s"></span>
+          </div>
+        </div>
+        <div class="card-body">
+          <h3>code2video<em>代码 → 视频</em></h3>
+          <p>时间轴函数 DSL 逐帧渲染 Canvas 动画，实时录制导出 WebM。渲染是时间 t 的纯函数。</p>
+          <div class="tags"><span class="tag">Canvas</span><span class="tag">MediaRecorder</span><span class="tag">WebM</span></div>
+        </div>
+        <span class="go">打开 →</span>
+      </a>
+
+      <a class="card" href="demos/code23d/">
+        <div class="thumb">
+          <span class="mono">build(THREE, params)</span>
+          <div class="art-3d">
+            <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+            <div class="core"></div>
+          </div>
+        </div>
+        <div class="card-body">
+          <h3>code23d<em>代码 → 3D / CAD</em></h3>
+          <p>参数化花瓶与齿轮：轮廓函数 → 网格，改数字即重建，导出可 3D 打印的 STL。</p>
+          <div class="tags"><span class="tag">Three.js</span><span class="tag">LatheGeometry</span><span class="tag">STL</span></div>
+        </div>
+        <span class="go">打开 →</span>
+      </a>
+
+      <a class="card" href="demos/code2music/">
+        <div class="thumb">
+          <span class="mono">pattern → WAV</span>
+          <div class="art-music">
+            <span style="--d:1"></span><span style="--d:2"></span><span style="--d:3"></span>
+            <span style="--d:4"></span><span style="--d:5"></span><span style="--d:6"></span>
+            <span style="--d:7"></span><span style="--d:8"></span><span style="--d:9"></span>
+            <span style="--d:10"></span><span style="--d:11"></span><span style="--d:12"></span>
+          </div>
+        </div>
+        <div class="card-body">
+          <h3>code2music<em>代码 → 音频</em></h3>
+          <p>16 步 pattern DSL：x 是敲击，数字是音级。离线合成，同一 pattern 永远得到同一串采样。</p>
+          <div class="tags"><span class="tag">Web Audio</span><span class="tag">OfflineAudioContext</span><span class="tag">WAV</span></div>
+        </div>
+        <span class="go">打开 →</span>
+      </a>
+
+      <a class="card" href="demos/code2svg/">
+        <div class="thumb">
+          <span class="mono">svg = f(seed)</span>
+          <div class="art-svg"></div>
+        </div>
+        <div class="card-body">
+          <h3>code2svg<em>代码 → 矢量图</em></h3>
+          <p>种子化流场直接输出 SVG 代码——预览即是代码渲染的结果，下载即得可编辑矢量图。</p>
+          <div class="tags"><span class="tag">SVG</span><span class="tag">flow field</span><span class="tag">vector</span></div>
+        </div>
+        <span class="go">打开 →</span>
+      </a>
+
+    </div>
+  </section>
+
+  <section id="why">
+    <div class="sec-head">
+      <h2>为什么是 code？</h2>
+      <span class="hint">完整论证见 docs/manifesto.md</span>
+    </div>
+    <div class="why">
+      <div class="cell">
+        <div class="k">01 · COMPACT &amp; EDITABLE</div>
+        <h3>紧凑且可编辑</h3>
+        <p>40 行代码生成的 8 秒动画，像素形式几十 MB，代码几 KB。改一个参数，产物一致地变化。</p>
+      </div>
+      <div class="cell">
+        <div class="k">02 · DETERMINISTIC</div>
+        <h3>确定性渲染</h3>
+        <p>render = f(code, t)。同样的输入永远得到同样的输出——测试、回归比对、缓存都成为可能。</p>
+      </div>
+      <div class="cell">
+        <div class="k">03 · VERIFIABLE</div>
+        <h3>执行即验证</h3>
+        <p>代码可以运行。执行成功、几何合法、渲染无越界，都是机器可判定的信号，不需要人盯着看。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="docs">
+    <div class="sec-head">
+      <h2>文档</h2>
+      <span class="hint">持续更新的研究笔记</span>
+    </div>
+    <div class="docs">
+      <a class="doc-row" href="https://github.com/hhxpoint/code-to-anything/blob/main/docs/manifesto.md" target="_blank" rel="noopener">
+        <span class="n">01</span><span class="t">宣言</span>
+        <span class="d">code 作为通用 IR 的七个理由与四条原则</span><span class="arrow">↗</span>
+      </a>
+      <a class="doc-row" href="https://github.com/hhxpoint/code-to-anything/blob/main/docs/landscape.md" target="_blank" rel="noopener">
+        <span class="n">02</span><span class="t">前沿全景</span>
+        <span class="d">code→video / 3D / SVG / music / UI 的快照与来源</span><span class="arrow">↗</span>
+      </a>
+      <a class="doc-row" href="https://github.com/hhxpoint/code-to-anything/blob/main/docs/taxonomy.md" target="_blank" rel="noopener">
+        <span class="n">03</span><span class="t">分类学</span>
+        <span class="d">四轴定位：模态 × 表示 × 运行时 × 验证回路</span><span class="arrow">↗</span>
+      </a>
+      <a class="doc-row" href="https://github.com/hhxpoint/code-to-anything/blob/main/docs/roadmap.md" target="_blank" rel="noopener">
+        <span class="n">04</span><span class="t">路线图</span>
+        <span class="d">v0.1 → v1.0：闭环、复现、agent 流水线</span><span class="arrow">↗</span>
+      </a>
+      <a class="doc-row" href="https://github.com/hhxpoint/code-to-anything/tree/main/docs/journal" target="_blank" rel="noopener">
+        <span class="n">05</span><span class="t">每日日志</span>
+        <span class="d">每天 11:00 自动更新的研究记录</span><span class="arrow">↗</span>
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    <span>MIT License · 2026 hhxpoint</span>
+    <span class="mono">auto-maintained daily · 11:00 · code → anything</span>
+  </footer>
+</div>
+
+</body>
+</html>

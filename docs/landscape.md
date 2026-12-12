@@ -1,0 +1,76 @@
+# 前沿全景：code → X（2026-12 快照）
+
+> 本文是持续更新的知识地图。每条目记录：代表工作、代码表示、运行时、验证回路、以及对「code as IR」论点的意义。
+> 更新规则：新增条目必须附可核查来源；被推翻的判断保留并标注，不静默删除。
+
+## 1. code → 视频
+
+代码生成视频有两条独立的历史脉络，最近在智能体框架处汇合：
+
+**工具脉络**（人工写代码）：
+
+- **Manim**（3Blue1Brown）：Python 数学动画引擎，社区最大的程序化教学视频生态。Code2Video 选择它作为渲染后端正是因为其生态成熟。
+- **Remotion**：用 React 组件描述视频，把 Web 前端生态直接变成视频渲染管线。
+
+**智能体脉络**（模型写代码）：
+
+- **Code2Video**（NUS Show Lab，arXiv [2510.01174](https://arxiv.org/abs/2510.01174)，2025-10，[项目页](https://showlab.github.io/Code2Video/)）：
+  三智能体流水线——Planner 把课程组织成叙事，Coder 生成 Manim 代码（带作用域级自动修复），Critic 用 VLM + 视觉锚点提示精修画面布局。同时发布 **MMMC** 基准（多学科教育视频数据集）和 **TeachQuiz** 指标（在知识「遗忘」后让 VLM 看生成视频答题，衡量视频是否真的传达了知识）。相对直接代码生成提升约 40%。
+- **Coda-DaVinci**（arXiv [2611.26595](https://arxiv.org/abs/2611.26595)，2026-11-21）：
+  把 Code2Video 推到「代理引导」形态——智能体先编写 3D proxy 代码（可渲染的几何代理）来显式控制结构与动态，再引导最终视频生成；任务自适应地在「代理引导」与「代码直渲」之间选择。
+- **Video-Coder**（arXiv [2611.09894](https://arxiv.org/abs/2611.09894)，2026-11-06）：
+  第一个用强化学习训练「写代码 → 执行 → 看渲染」视频生成智能体的工作，配套 Video-Coder-SFT-6k / RL-2k 数据集。
+
+**对论点的意义**：视频是「不可编辑像素」的极端案例。Code2Video 用一个 4 问过滤器全部通过的方式赢下它——代码源可编辑、渲染反馈可修复、Manim 渲染确定性、token 粒度对应元素级修改。**教学视频是这个范式的最佳试验田，因为「结构化知识」天然适合代码。**
+
+## 2. code → 3D / CAD
+
+- **OpenSCAD / CadQuery / build123d**：程序化 CAD 的三个事实标准。产物是 B-Rep（边界表示），可直接导出 STEP 进入 CAM / CNC 流程。
+- **CAD-Coder**（arXiv [2505.08686](https://arxiv.org/abs/2505.08686)）：文本引导的 CAD 代码生成；其开源 VLM 变体做「渲染图 → CadQuery 代码」，并发布了 GenCAD-Code 数据集。核心指标之一是 **VSR**（代码有效生成率）——生成的脚本能否无错运行。
+- **BenchCAD**（arXiv [2605.10865](https://arxiv.org/abs/2605.10865)，2026-05）：17,900 个**执行验证过**的 CadQuery 程序、106 个工业零件族（锥齿轮、压缩弹簧、麻花钻……）的统一基准。结论很清醒：前沿模型大多只能恢复粗略外形，难以生成忠实的参数化程序——常见失败是用「简单草图拉伸」替代扫描、放样、扭转拉伸等必要操作。
+- **Blender Python + BlenderMCP**：智能体通过 MCP 直接操控 Blender，场景即代码（bpy 脚本）。视频方向的 3D proxy 路线（Coda-DaVinci）与此同源。
+- **InCoder-32B**（2026-08）：面向工业代码（Verilog / CUDA / 固件 / CadQuery）的代码基础模型，在 CAD-Coder 与 KernelBench 上领先开源同行。
+
+**关键洞察（来自工业实践）**：扩散模型生成的三角网格在工程软件里「只能当摆设」——现有 CAD/CAM 生态完全建立在 B-Rep + NURBS 之上。**LLM 被训练成「写代码」比被训练成「生成几何」容易得多**，且代码出错可以逐步 debug，网格出错只能整体重来。这解释了为什么工程界的选择几乎无条件地是「生成代码」。参考：[Text-to-CAD 实测链路（CSDN, 2026-10）](https://blog.csdn.net/weixin_33158887/article/details/165037866)。
+
+## 3. code → 矢量图（SVG）
+
+这是 2026 年 12 月最热的战场，也是「code as unified IR」最强的证据：
+
+- **StarVector**（2024，`starvector/starvector-8b-im2svg`，HuggingFace）：图像 → SVG 的开源视觉语言模型。
+- **Gemini 系列 / 通用 LLM 直写 SVG**：2025 年的「鹈鹕骑自行车」现象说明 LLM 已经具备对矢量结构的空间理解，产出是分层、可编辑的路径而非位图。
+- **ERNIE Unlimited SVG**（百度文心，2026-12-01，MIT）：基于 DeepSeek-OCR 的专用矢量模型，约 3B 参数 / MoE 每 token 激活约 0.5B；把 2048×2048 画布压成 1024 个视觉 token，可吐出 1 万+ token 的复杂 SVG。报道：[IT之家](https://stock.10jqka.com.cn/hks//20261201/c682405745.shtml)、[站长之家](https://m.chinaz.com/ainews/32638.shtml)。
+- **Qwen-SVG**（2026-12-11，[github.com/QwenLM/Qwen-SVG](https://github.com/QwenLM/Qwen-SVG)）：**以代码作为统一多模态表示**——输入参考图 + 文本指令，输出同时包含图像（矢量路径、贝塞尔曲线、渐变）、动画（CSS 关键帧）和音频（量化余弦系数 + JS 重建波形）的 SVG 代码。报道：[新浪科技转载](http://cj.sina.cn/articles/2194035935/m82c654df03301ivgz)。
+
+**对论点的意义**：Qwen-SVG 是迄今最直接的证据——**一个文件、一种语言（SVG/HTML 生态）即可承载图、动、声三种模态**。当「视频」可以被降维成「可动画的矢量 + 脚本化音频」，code 的表示统一性就不再是哲学比喻，而是工程事实。
+
+## 4. code → 音乐 / 音频
+
+- **Strudel**（[strudel.cc](https://strudel.cc)）：浏览器内 live coding，TidalCycles 的 JS 移植。pattern 即音乐：`s("bd*4, ~ sd, hh*8")`。
+- **TidalCycles**（Haskell）、**Sonic Pi**（Ruby DSL）：live coding 社区的两个经典方言。
+- **ABC notation / MIDI 生成**：LLM 直写乐谱文本的轻量路线。
+- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对。
+
+## 5. code → UI
+
+- **Generative UI / Artifacts**（v0.dev、Claude Artifacts 等）：模型输出的是可运行的 React/HTML 组件代码，而非设计稿截图。
+- 设计系统正在向「design tokens as code」演进：颜色、间距、字号都是可被程序读取和生成的变量。
+- 本仓库的 demo 本身（单文件 HTML）就是这个理念的自我实践：**界面是代码，代码是界面**。
+
+## 6. 跨领域的四个共同信号
+
+1. **渲染反馈闭环成为标配**：Code2Video 的 Critic、CAD 代码模型的执行验证器、BenchCAD 的「执行验证数据集」——生成只是开始，**看结果、改代码**才是能力所在。
+2. **多智能体分工**：Planner / Coder / Critic（Code2Video），或 SFT + RL 两阶段（Video-Coder）。单次生成的「一次性代码」正在被流水线取代。
+3. **表示统一化**：Qwen-SVG 证明图 + 动 + 声可以收进同一份代码。未来「多模态模型」的输出可能就是一个 artifact 文件。
+4. **评测对象从「像不像」转向「对不对」**：TeachQuiz 测知识传递，BenchCAD 测几何合法性，MMMC 测教学完整性。这是只有程序产物才能提供的评测维度。
+
+## 7. 待观察清单
+
+- 3D proxy 路线（Coda-DaVinci）是否能泛化到教育之外的视频类型（产品演示、科学可视化）？
+- SVG 代码生成的质量上限：路径数量爆炸时的 token 效率、结构语义（分组/图层）的可控性。
+- 代码生成的「可编辑性」如何量化？目前还没有公认指标（候选：编辑距离—渲染差分的对应关系）。
+- 浏览器端推理：Unlimited SVG 这类 0.5B 激活的模型是否能在 WebGPU 上本地跑通，使「code2anything 在浏览器内闭环」？
+
+---
+
+*最后更新：2026-12-13 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*

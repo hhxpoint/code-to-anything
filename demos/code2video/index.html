@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code2video · 时间轴即代码</title>
+<style>
+  :root {
+    --bg: #070a12;
+    --panel: #0d1220;
+    --line: #1b2438;
+    --ink: #e2e8f0;
+    --dim: #8b9bb4;
+    --cyan: #38bdf8;
+    --pink: #f472b6;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(13,18,32,.7);
+  }
+  .title { font-weight: 700; letter-spacing: .02em; }
+  .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .actions label { font-size: 13px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  input[type="number"], select {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 13px;
+  }
+  input[type="number"] { width: 58px; }
+  button {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--cyan); }
+  button.primary { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.5); color: var(--cyan); }
+  button:disabled { opacity: .45; cursor: default; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 430px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .editor {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    min-height: 0;
+    background: #0a0e18;
+  }
+  .hint {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--dim);
+    border-bottom: 1px solid var(--line);
+    line-height: 1.5;
+  }
+  .hint code { color: var(--cyan); }
+  #code {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: #c9d6ea;
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    padding: 12px 14px;
+    tab-size: 2;
+  }
+  .err {
+    margin: 0;
+    padding: 10px 12px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    color: #fecaca;
+    background: rgba(248,113,113,.08);
+    border-top: 1px solid rgba(248,113,113,.3);
+    white-space: pre-wrap;
+    max-height: 34%;
+    overflow: auto;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18px 18px 12px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .canvasWrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 24px 80px rgba(0,0,0,.5);
+  }
+  .progress {
+    height: 4px;
+    margin-top: 12px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  #bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); transition: width .05s linear; }
+  .status { margin-top: 8px; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .editor { height: 46vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">code2video <span>· 时间轴即代码 · Canvas → WebM</span></div>
+  <div class="actions">
+    <label>时长 <input id="dur" type="number" value="8" min="2" max="30" step="1"> s</label>
+    <select id="preset" title="预设脚本">
+      <option value="gradient">预设：梯度下降（教学动画）</option>
+      <option value="sinecity">预设：Sine City（生成艺术）</option>
+    </select>
+    <button id="run" title="Ctrl+Enter">▶ 运行</button>
+    <button id="export" class="primary">⏺ 导出 WebM</button>
+  </div>
+</header>
+
+<main>
+  <section class="editor">
+    <div class="hint">脚本定义 <code>render(ctx, t, W, H, U)</code>，t ∈ [0,1] 为全片进度，逐帧调用。渲染是 t 的纯函数：同样的代码永远得到同样的画面。Ctrl+Enter 运行。</div>
+    <textarea id="code" spellcheck="false"></textarea>
+    <pre id="err" class="err" hidden></pre>
+  </section>
+  <section class="stage">
+    <div class="canvasWrap"><canvas id="screen" width="1280" height="720"></canvas></div>
+    <div class="progress"><div id="bar"></div></div>
+    <div id="status" class="status">就绪</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  const codeEl = document.getElementById('code');
+  const errEl = document.getElementById('err');
+  const statusEl = document.getElementById('status');
+  const barEl = document.getElementById('bar');
+  const durEl = document.getElementById('dur');
+  const runBtn = document.getElementById('run');
+  const exportBtn = document.getElementById('export');
+  const presetEl = document.getElementById('preset');
+
+  // ---------- 绘图工具集 U ----------
+  const SANS = '"Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+  const MONO = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace';
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const smooth = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const rgba = (hex, a) => {
+    const h = hex.replace('#', '');
+    const n = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    return `rgba(${parseInt(n.slice(0, 2), 16)},${parseInt(n.slice(2, 4), 16)},${parseInt(n.slice(4, 6), 16)},${a})`;
+  };
+
+  const U = {
+    clamp, smooth, rgba,
+    ramp: (t, t0, t1) => smooth(t0, t1, t),
+    map: (box) => (u, v) => [box.x + u * box.w, box.y + v * box.h],
+
+    bg(c, w, h, color) {
+      c.save();
+      c.fillStyle = color;
+      c.fillRect(0, 0, w, h);
+      c.restore();
+    },
+
+    grid(c, box, color, cols, rows) {
+      c.save();
+      c.strokeStyle = color;
+      c.lineWidth = 1;
+      for (let i = 0; i <= cols; i++) {
+        const x = box.x + (box.w * i) / cols;
+        c.beginPath(); c.moveTo(x, box.y); c.lineTo(x, box.y + box.h); c.stroke();
+      }
+      for (let j = 0; j <= rows; j++) {
+        const y = box.y + (box.h * j) / rows;
+        c.beginPath(); c.moveTo(box.x, y); c.lineTo(box.x + box.w, y); c.stroke();
+      }
+      c.restore();
+    },
+
+    axes(c, box, opt = {}) {
+      const col = opt.color || 'rgba(148,163,184,.55)';
+      c.save();
+      c.strokeStyle = col;
+      c.fillStyle = col;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(box.x, box.y + box.h);
+      c.lineTo(box.x + box.w + 14, box.y + box.h);
+      c.moveTo(box.x, box.y + box.h);
+      c.lineTo(box.x, box.y - 14);
+      c.stroke();
+      // 箭头
+      c.beginPath();
+      c.moveTo(box.x + box.w + 14, box.y + box.h);
+      c.lineTo(box.x + box.w + 4, box.y + box.h - 5);
+      c.lineTo(box.x + box.w + 4, box.y + box.h + 5);
+      c.closePath();
+      c.moveTo(box.x, box.y - 14);
+      c.lineTo(box.x - 5, box.y - 4);
+      c.lineTo(box.x + 5, box.y - 4);
+      c.closePath();
+      c.fill();
+      if (opt.xLabel) {
+        c.font = `14px ${SANS}`;
+        c.textAlign = 'right';
+        c.fillText(opt.xLabel, box.x + box.w, box.y + box.h + 26);
+      }
+      if (opt.yLabel) {
+        c.save();
+        c.translate(box.x - 16, box.y);
+        c.rotate(-Math.PI / 2);
+        c.textAlign = 'left';
+        c.font = `14px ${SANS}`;
+        c.fillText(opt.yLabel, 0, 0);
+        c.restore();
+      }
+      c.restore();
+    },
+
+    // fn: u(0..1) -> v(0..1)，v=0 为上边缘
+    curve(c, box, fn, opt = {}) {
+      const m = U.map(box);
+      const n = opt.samples || 160;
+      c.save();
+      c.strokeStyle = opt.color || '#38bdf8';
+      c.lineWidth = opt.width || 3;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      if (opt.glow) { c.shadowColor = c.strokeStyle; c.shadowBlur = opt.glow; }
+      c.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const [x, y] = m(u, fn(u));
+        i ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      c.stroke();
+      c.restore();
+    },
+
+    dot(c, box, u, v, opt = {}) {
+      const [x, y] = U.map(box)(u, v);
+      c.save();
+      if (opt.glow) { c.shadowColor = opt.color || '#f472b6'; c.shadowBlur = opt.glow; }
+      c.fillStyle = opt.color || '#f472b6';
+      c.beginPath();
+      c.arc(x, y, opt.r || 10, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    },
+
+    text(c, x, y, str, opt = {}) {
+      c.save();
+      c.globalAlpha = opt.alpha === undefined ? 1 : opt.alpha;
+      c.fillStyle = opt.color || '#e2e8f0';
+      c.font = `${opt.weight || 400} ${opt.size || 16}px ${opt.mono ? MONO : SANS}`;
+      c.textAlign = opt.align || 'left';
+      c.textBaseline = opt.baseline || 'alphabetic';
+      c.fillText(String(str), x, y);
+      c.restore();
+    },
+
+    pill(c, x, y, str, opt = {}) {
+      c.save();
+      c.globalAlpha = opt.alpha === undefined ? 1 : opt.alpha;
+      c.font = `600 15px ${MONO}`;
+      const w = c.measureText(str).width + 28;
+      const h = 34;
+      const col = opt.color || '#38bdf8';
+      const r = 9;
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+      c.fillStyle = rgba(col, 0.10);
+      c.fill();
+      c.strokeStyle = rgba(col, 0.45);
+      c.lineWidth = 1;
+      c.stroke();
+      c.fillStyle = col;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      c.fillText(str, x + 14, y + h / 2 + 1);
+      c.restore();
+    }
+  };
+
+  // ---------- 预设脚本 ----------
+  const PRESETS = {
+    gradient: `// t ∈ [0,1]：全片进度。渲染只依赖 t —— 确定性、可复现。
+// v=0 是画布上边缘；数学曲线需要做 1 - y 翻转。
+function render(ctx, t, W, H, U) {
+  U.bg(ctx, W, H, "#070a12");
+
+  const box = { x: 120, y: 150, w: 1040, h: 440 };
+  U.grid(ctx, box, "rgba(148,163,184,0.08)", 10, 4);
+  U.axes(ctx, box, { xLabel: "参数 θ", yLabel: "损失 L" });
+
+  // 非凸损失函数（含一个小凸起）
+  const loss = (x) =>
+    0.10 + 0.72 * (x - 0.62) * (x - 0.62) + 0.035 * Math.sin(9 * x) * (0.35 + x);
+
+  U.curve(ctx, box, (u) => 1 - loss(u), { color: "#38bdf8", width: 3, glow: 14 });
+
+  // 小球在 t ∈ [0.12, 0.92] 内沿曲线下降
+  const p = U.ramp(t, 0.12, 0.92);
+  const x = 0.10 + (0.62 - 0.10) * p;
+
+  // 运动轨迹残影
+  for (let k = 1; k <= 14; k++) {
+    const q = p * (1 - k / 16);
+    const qx = 0.10 + 0.52 * q;
+    U.dot(ctx, box, qx, 1 - loss(qx), {
+      r: 3.2, color: "rgba(244,114,182," + (0.35 * (1 - k / 15)).toFixed(2) + ")"
+    });
+  }
+  U.dot(ctx, box, x, 1 - loss(x), { r: 11, color: "#f472b6", glow: 24 });
+
+  const a1 = U.ramp(t, 0.08, 0.22);
+  U.text(ctx, 64, 92, "Gradient Descent", { size: 40, weight: 700, alpha: a1 });
+  U.text(ctx, 64, 122, "code → video · render = f(code, t)", {
+    size: 15, mono: true, color: "rgba(148,163,184,0.9)", alpha: a1
+  });
+
+  U.pill(ctx, 872, 64, "θ ← θ − η · ∇L(θ)", { color: "#38bdf8", alpha: U.ramp(t, 0.35, 0.5) });
+  U.pill(ctx, 872, 108, "loss = " + loss(x).toFixed(3), { color: "#f472b6", alpha: U.ramp(t, 0.5, 0.65) });
+
+  U.text(ctx, W / 2, H - 34, "t = " + t.toFixed(2) + " · 每一帧都是 t 的函数", {
+    size: 14, mono: true, color: "rgba(148,163,184,0.7)", align: "center", alpha: U.ramp(t, 0.85, 1)
+  });
+}`,
+
+    sinecity: `// 生成艺术：72 座塔，全部由 Math.sin 驱动
+function render(ctx, t, W, H, U) {
+  U.bg(ctx, W, H, "#04050a");
+
+  const n = 72;
+  const baseY = H * 0.80;
+
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const w = W / n;
+    const pulse = 0.5 + 0.5 * Math.sin(u * 7.0 - t * Math.PI * 2);
+    const wob = Math.abs(Math.sin(u * 3.2 + t * Math.PI * 6.0));
+    const h = H * (0.04 + 0.40 * pulse * (0.25 + 0.75 * wob));
+    const warm = ((u * 0.9 + t * 0.6) % 1) < 0.42;
+    ctx.fillStyle = U.rgba(warm ? "#22d3ee" : "#a78bfa", 0.28 + 0.6 * pulse);
+    ctx.fillRect(i * w + w * 0.2, baseY - h, w * 0.6, h);
+  }
+
+  const g = ctx.createLinearGradient(0, baseY, 0, H);
+  g.addColorStop(0, "rgba(34,211,238,0.22)");
+  g.addColorStop(1, "rgba(167,139,250,0.0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, baseY, W, H - baseY);
+  ctx.fillStyle = "rgba(148,163,184,0.5)";
+  ctx.fillRect(0, baseY, W, 1);
+
+  U.text(ctx, 56, 84, "SINE CITY", {
+    size: 38, weight: 800, mono: true, alpha: U.ramp(t, 0, 0.12)
+  });
+  U.text(ctx, 58, 112, "72 towers · nothing but Math.sin · t = " + t.toFixed(2), {
+    size: 14, mono: true, color: "rgba(148,163,184,0.85)", alpha: U.ramp(t, 0.05, 0.2)
+  });
+}`
+  };
+
+  // ---------- 引擎 ----------
+  const state = { render: null, duration: 8, raf: 0, running: false, exporting: false };
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+  function setError(msg) {
+    if (!msg) { errEl.hidden = true; errEl.textContent = ''; return; }
+    errEl.hidden = false;
+    errEl.textContent = msg;
+  }
+  function setBusy(b) {
+    exportBtn.disabled = b;
+    runBtn.disabled = b;
+  }
+
+  function compile(code) {
+    const factory = new Function(
+      '"use strict";\n' + code + '\n;return (typeof render === "function") ? render : null;'
+    );
+    const fn = factory();
+    if (!fn) throw new Error('脚本必须声明 render(ctx, t, W, H, U) 函数');
+    return fn;
+  }
+
+  function drawFrame(t) {
+    ctx.save();
+    try {
+      state.render(ctx, t, W, H, U);
+    } catch (e) {
+      setError('渲染错误：\n' + (e && e.stack ? e.stack : e));
+      throw e;
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  function play() {
+    if (!state.render || state.exporting) return;
+    cancelAnimationFrame(state.raf);
+    setError(null);
+    state.running = true;
+    const start = performance.now();
+    const tick = (now) => {
+      if (!state.running) return;
+      const t = Math.min(1, (now - start) / (state.duration * 1000));
+      try { drawFrame(t); } catch (e) { state.running = false; return; }
+      barEl.style.width = (t * 100).toFixed(2) + '%';
+      setStatus(`播放中 · t = ${t.toFixed(2)} · 时长 ${state.duration}s`);
+      if (t < 1) {
+        state.raf = requestAnimationFrame(tick);
+      } else {
+        state.running = false;
+        setStatus(`播放结束 · t = 1.00 · 可导出 WebM 或重新运行`);
+      }
+    };
+    state.raf = requestAnimationFrame(tick);
+  }
+
+  function run() {
+    const code = codeEl.value;
+    try {
+      state.render = compile(code);
+      state.duration = clamp(parseInt(durEl.value, 10) || 8, 2, 30);
+      setError(null);
+      drawFrame(0);
+      play();
+    } catch (e) {
+      state.render = null;
+      state.running = false;
+      cancelAnimationFrame(state.raf);
+      setError(e && e.stack ? e.stack : String(e));
+      setStatus('编译失败');
+    }
+  }
+
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
+  async function exportWebm() {
+    if (!state.render || state.exporting) return;
+    if (!('captureStream' in canvas) || typeof MediaRecorder === 'undefined') {
+      setStatus('当前浏览器不支持 MediaRecorder / captureStream（请用 Chrome / Edge）');
+      return;
+    }
+    state.exporting = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const stream = canvas.captureStream(60);
+      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+        .find((m) => MediaRecorder.isTypeSupported(m));
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      const stopped = new Promise((resolve, reject) => {
+        rec.onstop = resolve;
+        rec.onerror = (e) => reject(e.error || new Error('录制失败'));
+      });
+      rec.start(200);
+
+      // 实时完整播放一遍作为录制内容
+      cancelAnimationFrame(state.raf);
+      state.running = false;
+      await new Promise((resolve) => {
+        const start = performance.now();
+        const loop = (now) => {
+          const t = Math.min(1, (now - start) / (state.duration * 1000));
+          drawFrame(t);
+          barEl.style.width = (t * 100).toFixed(2) + '%';
+          setStatus(`导出中 · 录制 t = ${t.toFixed(2)}（实时，约 ${state.duration}s）`);
+          if (t < 1) requestAnimationFrame(loop); else resolve();
+        };
+        requestAnimationFrame(loop);
+      });
+
+      await new Promise((r) => setTimeout(r, 300));
+      rec.stop();
+      await stopped;
+      stream.getTracks().forEach((tr) => tr.stop());
+
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      download(blob, `code2video-${Date.now()}.webm`);
+      setStatus(`已导出 WebM · ${(blob.size / 1048576).toFixed(2)} MB`);
+    } catch (e) {
+      setStatus('导出失败：' + (e && e.message ? e.message : e));
+    } finally {
+      state.exporting = false;
+      setBusy(false);
+    }
+  }
+
+  // ---------- 绑定 ----------
+  runBtn.addEventListener('click', run);
+  exportBtn.addEventListener('click', exportWebm);
+  presetEl.addEventListener('change', () => {
+    codeEl.value = PRESETS[presetEl.value];
+    run();
+  });
+  codeEl.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      run();
+    }
+  });
+
+  codeEl.value = PRESETS.gradient;
+  run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code23d · 参数化建模即代码</title>
+<style>
+  :root {
+    --bg: #05070d;
+    --panel: #0c111d;
+    --line: #1b2438;
+    --ink: #e2e8f0;
+    --dim: #8b9bb4;
+    --cyan: #38bdf8;
+    --amber: #f0b46a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(12,17,29,.7);
+    z-index: 2;
+  }
+  .title { font-weight: 700; }
+  .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  select, textarea, button { font: inherit; }
+  select {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 8px; font-size: 13px;
+  }
+  button {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s;
+  }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.5); color: var(--cyan); }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 440px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    min-height: 0;
+    background: #090d16;
+  }
+  .hint {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--dim);
+    line-height: 1.55;
+    border-bottom: 1px solid var(--line);
+  }
+  .hint code { color: var(--cyan); }
+  #code {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    border: 0; outline: none;
+    background: transparent;
+    color: #c9d6ea;
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    padding: 12px 14px;
+    tab-size: 2;
+  }
+  .err {
+    margin: 0; padding: 10px 12px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; color: #fecaca;
+    background: rgba(248,113,113,.08);
+    border-top: 1px solid rgba(248,113,113,.3);
+    white-space: pre-wrap;
+    max-height: 30%; overflow: auto;
+  }
+  .toolbar {
+    display: flex; gap: 8px; padding: 10px 12px;
+    border-top: 1px solid var(--line);
+    align-items: center; flex-wrap: wrap;
+  }
+  #stats { margin-left: auto; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+  #vp { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #canvasHost { position: absolute; inset: 0; }
+  #canvasHost canvas { width: 100% !important; height: 100% !important; display: block; }
+  #boot {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 14px;
+    background: var(--bg);
+  }
+  #boot.fail { color: #fca5a5; }
+  #vp::after {
+    content: "拖拽旋转 · 滚轮缩放 · 导出的是可 3D 打印的 STL";
+    position: absolute; right: 14px; bottom: 12px;
+    font-size: 11px; color: rgba(139,155,180,.7);
+    pointer-events: none;
+  }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .panel { height: 48vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    #vp { height: 56vh; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">code23d <span>· 参数化建模即代码 · Three.js → STL</span></div>
+  <div class="actions">
+    <select id="preset" title="预设模型">
+      <option value="vase">预设：参数化花瓶（旋转体）</option>
+      <option value="gear">预设：参数化齿轮（轮廓挤出）</option>
+    </select>
+    <button id="build">⟲ 重建模型</button>
+    <button id="wire">线框</button>
+    <button id="stl" class="primary">导出 STL</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。</div>
+    <textarea id="code" spellcheck="false"></textarea>
+    <pre id="err" class="err" hidden></pre>
+    <div class="toolbar">
+      <span id="stats">—</span>
+    </div>
+  </section>
+  <section id="vp">
+    <div id="canvasHost"></div>
+    <div id="boot">正在加载 Three.js（CDN）…</div>
+  </section>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://registry.npmmirror.com/three/0.170.0/files/build/three.module.js",
+    "three/addons/": "https://registry.npmmirror.com/three/0.170.0/files/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const host = document.getElementById('canvasHost');
+const codeEl = document.getElementById('code');
+const errEl = document.getElementById('err');
+const statsEl = document.getElementById('stats');
+const presetEl = document.getElementById('preset');
+const wireBtn = document.getElementById('wire');
+
+// ---------- 场景 ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070d);
+scene.fog = new THREE.Fog(0x05070d, 620, 1150);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);
+camera.position.set(215, 135, 250);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+host.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 6, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.4;
+controls.minDistance = 80;
+controls.maxDistance = 900;
+
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+} catch (e) { /* 环境贴图失败也能正常渲染 */ }
+
+scene.add(new THREE.HemisphereLight(0xbcd7ff, 0x0a0f18, 1.0));
+const key = new THREE.DirectionalLight(0xffffff, 2.4);
+key.position.set(180, 260, 160);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x7dd3fc, 1.0);
+rim.position.set(-200, 80, -140);
+scene.add(rim);
+
+const grid = new THREE.GridHelper(640, 64, 0x22314a, 0x131b2b);
+grid.position.y = -95;
+grid.material.transparent = true;
+grid.material.opacity = 0.55;
+scene.add(grid);
+
+const root = new THREE.Group();
+scene.add(root);
+
+let wireframe = false;
+
+function resize() {
+  const w = host.clientWidth || 1;
+  const h = host.clientHeight || 1;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+new ResizeObserver(resize).observe(host);
+resize();
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+// ---------- 模型编译 / 重建 ----------
+function disposeRoot() {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry && o.geometry.dispose();
+    if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+    else o.material && o.material.dispose();
+  });
+  root.clear();
+}
+
+function compileModel(code) {
+  const factory = new Function(
+    'THREE',
+    '"use strict";\n' + code +
+    '\n;return { params: (typeof params === "undefined" ? {} : params), build };'
+  );
+  const { params, build } = factory(THREE);
+  if (typeof build !== 'function') throw new Error('脚本必须定义 build(THREE, params) 函数');
+  const obj = build(THREE, params || {});
+  if (!obj || !obj.isObject3D) throw new Error('build 必须返回 THREE.Object3D（如 Mesh）');
+  return obj;
+}
+
+function setWire(obj, on) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => { if (m) m.wireframe = on; });
+  });
+}
+
+function updateStats() {
+  let tris = 0;
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry;
+    if (seen.has(g)) return;
+    seen.add(g);
+    tris += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+  });
+  statsEl.textContent = `三角面 ${Math.round(tris).toLocaleString()} · 单位：任意（导出即 STL）`;
+}
+
+function showErr(e) {
+  errEl.hidden = false;
+  errEl.textContent = (e && e.stack) ? e.stack : String(e);
+}
+function hideErr() { errEl.hidden = true; errEl.textContent = ''; }
+
+function rebuild() {
+  try {
+    const obj = compileModel(codeEl.value);
+    disposeRoot();
+    if (wireframe) setWire(obj, true);
+    root.add(obj);
+    hideErr();
+    updateStats();
+  } catch (e) {
+    showErr(e);
+  }
+}
+
+// ---------- 导出 ----------
+function exportStl() {
+  if (!root.children.length) return;
+  try {
+    const exporter = new STLExporter();
+    const data = exporter.parse(root, { binary: true });
+    const blob = new Blob([data], { type: 'model/stl' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `code23d-${Date.now()}.stl`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    statsEl.textContent = `已导出 STL · ${(blob.size / 1024).toFixed(0)} KB · 三角面 ${Math.round(blob.size / 50).toLocaleString()}（约）`;
+  } catch (e) {
+    showErr(new Error('STL 导出失败：' + (e && e.message ? e.message : e)));
+  }
+}
+
+// ---------- 预设 ----------
+const PRESETS = {
+  vase: `// 参数化花瓶：轮廓函数 → 旋转体（LatheGeometry）
+// 改任何数字，几何都会一致地重建
+const params = {
+  height: 150,   // 总高
+  base: 46,      // 基准半径
+  waveAmp: 13,   // 波纹振幅
+  waves: 5,      // 波纹圈数
+  taper: 0.55,   // 顶部收窄比例
+  twist: 0.35,   // 扭转（×π 弧度 / 总高）
+};
+
+function build(THREE, p) {
+  const N = 120;
+  const profile = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const y = t * p.height;
+    const r = p.base * (1 - p.taper * t)
+      + p.waveAmp * Math.sin(t * p.waves * Math.PI * 2) * (1 - 0.5 * t)
+      + 6 * Math.sin(t * Math.PI);
+    profile.push(new THREE.Vector2(Math.max(4, r), y));
+  }
+
+  const geo = new THREE.LatheGeometry(profile, 160);
+
+  if (p.twist) {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const a = p.twist * Math.PI * (pos.getY(i) / p.height);
+      const x = pos.getX(i), z = pos.getZ(i);
+      pos.setX(i, x * Math.cos(a) - z * Math.sin(a));
+      pos.setZ(i, x * Math.sin(a) + z * Math.cos(a));
+    }
+    geo.computeVertexNormals();
+  }
+  geo.translate(0, -p.height / 2, 0);
+
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0x9fd8ff, metalness: 0.75, roughness: 0.22
+  }));
+}`,
+
+  gear: `// 参数化齿轮：轮廓半径函数 → 挤出（ExtrudeGeometry）
+// 每个齿由相位窗口（smoothstep）给出平顶轮廓
+const params = { teeth: 20, radius: 62, toothDepth: 11, thickness: 18, hole: 16 };
+
+function build(THREE, p) {
+  const shape = new THREE.Shape();
+  const N = 720;
+  const smooth = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i <= N; i++) {
+    const th = (i / N) * Math.PI * 2;
+    const phase = ((i / N) * p.teeth) % 1;
+    const f = smooth(0.12, 0.24, phase) * (1 - smooth(0.76, 0.88, phase));
+    const r = p.radius - p.toothDepth * (1 - f);
+    const x = Math.cos(th) * r, y = Math.sin(th) * r;
+    i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y);
+  }
+
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, p.hole, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: p.thickness, bevelEnabled: true,
+    bevelThickness: 1.2, bevelSize: 1.0, bevelSegments: 3, curveSegments: 32
+  });
+  geo.center();
+
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xd9a066, metalness: 0.88, roughness: 0.3
+  }));
+}`
+};
+
+// ---------- 绑定 ----------
+document.getElementById('build').addEventListener('click', rebuild);
+document.getElementById('stl').addEventListener('click', exportStl);
+wireBtn.addEventListener('click', () => {
+  wireframe = !wireframe;
+  setWire(root, wireframe);
+  wireBtn.style.borderColor = wireframe ? '#38bdf8' : '';
+});
+presetEl.addEventListener('change', () => {
+  codeEl.value = PRESETS[presetEl.value];
+  rebuild();
+});
+codeEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    rebuild();
+  }
+});
+
+codeEl.value = PRESETS.vase;
+rebuild();
+
+const boot = document.getElementById('boot');
+if (boot) boot.remove();
+window.__threeReady = true;
+</script>
+
+<script>
+setTimeout(function () {
+  if (!window.__threeReady) {
+    var b = document.getElementById('boot');
+    if (b) {
+      b.textContent = 'Three.js 加载失败：请检查网络（npmmirror CDN）后刷新页面';
+      b.classList.add('fail');
+    }
+  }
+}, 12000);
+</script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code2svg · 生成的矢量图就是代码</title>
+<style>
+  :root {
+    --bg: #06070c;
+    --panel: #0d1018;
+    --line: #1c2233;
+    --ink: #e6e9f2;
+    --dim: #8f9aaf;
+    --cyan: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(13,16,24,.7);
+  }
+  .title { font-weight: 700; }
+  .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button, select, input { font: inherit; }
+  select, input[type="number"] {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 8px; font-size: 13px;
+  }
+  input[type="number"] { width: 90px; font-family: ui-monospace, Consolas, monospace; }
+  button {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s;
+  }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.5); color: var(--cyan); }
+  main {
+    flex: 1; display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .panel {
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--line);
+    min-height: 0; background: #090b12;
+  }
+  .controls {
+    padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row label { font-size: 13px; color: var(--dim); min-width: 64px; }
+  .row input[type="range"] { flex: 1; accent-color: #38bdf8; }
+  .row output { font-size: 12px; color: var(--dim); width: 34px; text-align: right; font-family: ui-monospace, Consolas, monospace; }
+  .hint { padding: 10px 14px; font-size: 12px; color: var(--dim); line-height: 1.6; border-bottom: 1px solid var(--line); }
+  .hint code { color: var(--cyan); }
+  pre#src {
+    flex: 1; margin: 0; padding: 12px 14px; overflow: auto;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 11px; line-height: 1.55; color: #7f8ea8;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .stage {
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; min-width: 0; min-height: 0;
+    background:
+      radial-gradient(60% 60% at 50% 40%, rgba(56,189,248,.05), transparent 70%),
+      var(--bg);
+  }
+  #art {
+    height: 100%; max-width: 100%;
+    aspect-ratio: 3 / 4;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 30px 90px rgba(0,0,0,.55);
+    overflow: hidden;
+    background: #000;
+  }
+  #art svg { width: 100%; height: 100%; display: block; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .panel { height: 50vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .stage { height: 80vh; }
+    #art { height: auto; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">code2svg <span>· 生成的矢量图就是代码 · seed → SVG</span></div>
+  <div class="actions">
+    <button id="dice" title="随机种子">🎲 随机种子</button>
+    <button id="copy">复制 SVG</button>
+    <button id="download" class="primary">下载 SVG</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="controls">
+      <div class="row">
+        <label for="seed">种子</label>
+        <input id="seed" type="number" value="20261213" step="1">
+      </div>
+      <div class="row">
+        <label for="count">线条数</label>
+        <input id="count" type="range" min="60" max="600" step="10" value="280">
+        <output id="countOut">280</output>
+      </div>
+      <div class="row">
+        <label for="palette">配色</label>
+        <select id="palette">
+          <option value="aurora">Aurora（青紫粉）</option>
+          <option value="ember">Ember（橙红金）</option>
+          <option value="mono">Mono（灰白）</option>
+        </select>
+        <button id="regen" class="primary" style="margin-left:auto">重新生成</button>
+      </div>
+    </div>
+    <div class="hint">
+      同一个种子永远生成同一张图：<code>svg = f(seed, palette, count)</code>。右侧预览就是下面这段 SVG 代码渲染的结果——<b>矢量图不是图片，是可编辑的代码</b>。
+    </div>
+    <pre id="src"></pre>
+  </section>
+  <section class="stage">
+    <div id="art"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const seedEl = document.getElementById('seed');
+  const countEl = document.getElementById('count');
+  const countOut = document.getElementById('countOut');
+  const paletteEl = document.getElementById('palette');
+  const artEl = document.getElementById('art');
+  const srcEl = document.getElementById('src');
+
+  const W = 900, H = 1200;
+
+  const PALETTES = {
+    aurora: {
+      bg: ['#05070d', '#0b1220'],
+      glow: '#38bdf8',
+      strokes: ['#38bdf8', '#a78bfa', '#f472b6', '#34d399', '#e2e8f0'],
+      ink: '#e2e8f0',
+      sub: 'rgba(148,163,184,0.75)'
+    },
+    ember: {
+      bg: ['#0a0505', '#170a08'],
+      glow: '#fb923c',
+      strokes: ['#fb923c', '#f43f5e', '#fbbf24', '#fda4af', '#f5f5f4'],
+      ink: '#fdf4e7',
+      sub: 'rgba(214,178,148,0.75)'
+    },
+    mono: {
+      bg: ['#08090b', '#101216'],
+      glow: '#94a3b8',
+      strokes: ['#e2e8f0', '#94a3b8', '#64748b', '#cbd5e1'],
+      ink: '#f1f5f9',
+      sub: 'rgba(148,163,184,0.75)'
+    }
+  };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generateSVG(seed, paletteKey, count) {
+    const pal = PALETTES[paletteKey] || PALETTES.aurora;
+    const R = mulberry32(seed >>> 0);
+    const parts = [];
+
+    parts.push(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="geometricPrecision">`
+    );
+
+    // defs：背景渐变 + 中心光晕
+    parts.push(`<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="${pal.bg[0]}"/>
+    <stop offset="1" stop-color="${pal.bg[1]}"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.38" r="0.55">
+    <stop offset="0" stop-color="${pal.glow}" stop-opacity="0.16"/>
+    <stop offset="1" stop-color="${pal.glow}" stop-opacity="0"/>
+  </radialGradient>
+</defs>`);
+
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#bg)"/>`);
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#glow)"/>`);
+
+    // 同心圆环：构图锚点
+    const rings = 3 + Math.floor(R() * 3);
+    for (let i = 0; i < rings; i++) {
+      const r = 180 + i * 85 + R() * 30;
+      parts.push(
+        `<circle cx="450" cy="470" r="${r.toFixed(1)}" fill="none" ` +
+        `stroke="${pal.strokes[i % pal.strokes.length]}" ` +
+        `stroke-width="${(0.6 + R() * 0.8).toFixed(2)}" stroke-opacity="${(0.10 + R() * 0.16).toFixed(3)}"/>`
+      );
+    }
+
+    // 流场线条
+    for (let i = 0; i < count; i++) {
+      let x = R() * W;
+      let y = R() * H;
+      let a = R() * Math.PI * 2;
+      const color = pal.strokes[(R() * pal.strokes.length) | 0];
+      const n = 26 + (R() * 70) | 0;
+      let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+
+      for (let s = 0; s < n; s++) {
+        a = Math.sin(x * 0.0045 + seed * 0.11) * 1.6
+          + Math.cos(y * 0.006 - seed * 0.07) * 1.6
+          + a * 0.35;
+        x += Math.cos(a) * 4.2;
+        y += Math.sin(a) * 4.2;
+        if (x < -40 || x > W + 40 || y < -40 || y > H + 40) break;
+        d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
+      }
+
+      parts.push(
+        `<path d="${d}" fill="none" stroke="${color}" ` +
+        `stroke-width="${(0.5 + R() * 1.7).toFixed(2)}" ` +
+        `stroke-opacity="${(0.14 + R() * 0.5).toFixed(2)}" stroke-linecap="round"/>`
+      );
+    }
+
+    // 边框 + 标题
+    parts.push(
+      `<rect x="26" y="26" width="${W - 52}" height="${H - 52}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`
+    );
+    parts.push(
+      `<text x="52" y="${H - 96}" fill="${pal.ink}" font-family="ui-monospace, Consolas, monospace" ` +
+      `font-size="58" font-weight="700" letter-spacing="2">CODE → SVG</text>`
+    );
+    parts.push(
+      `<text x="54" y="${H - 56}" fill="${pal.sub}" font-family="ui-monospace, Consolas, monospace" ` +
+      `font-size="16" letter-spacing="3">seed ${seed} · ${paletteKey} · ${count} strokes</text>`
+    );
+    parts.push(
+      `<text x="54" y="${H - 30}" fill="${pal.sub}" font-family="ui-monospace, Consolas, monospace" ` +
+      `font-size="12" letter-spacing="2">code-to-anything · generated vector code, not pixels</text>`
+    );
+
+    parts.push('</svg>');
+    return parts.join('\n');
+  }
+
+  let currentSVG = '';
+
+  function regen() {
+    const seed = parseInt(seedEl.value, 10) || 0;
+    const count = parseInt(countEl.value, 10);
+    currentSVG = generateSVG(seed, paletteEl.value, count);
+    artEl.innerHTML = currentSVG;
+    const cut = currentSVG.length > 2600 ? currentSVG.slice(0, 2600) + '\n…（完整 ' + currentSVG.length + ' 字符，点击「下载 SVG」获取）' : currentSVG;
+    srcEl.textContent = cut;
+  }
+
+  document.getElementById('regen').addEventListener('click', regen);
+  document.getElementById('dice').addEventListener('click', () => {
+    seedEl.value = Math.floor(Math.random() * 1e9);
+    regen();
+  });
+  seedEl.addEventListener('change', regen);
+  seedEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') regen(); });
+  countEl.addEventListener('input', () => { countOut.textContent = countEl.value; });
+  countEl.addEventListener('change', regen);
+  paletteEl.addEventListener('change', regen);
+
+  document.getElementById('download').addEventListener('click', () => {
+    const blob = new Blob([currentSVG], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `code2svg-${seedEl.value}-${paletteEl.value}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  });
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(currentSVG);
+      srcEl.scrollTop = 0;
+    } catch (e) {
+      srcEl.textContent = '复制失败（需要 https 或 localhost 环境）';
+      setTimeout(regen, 1500);
+    }
+  });
+
+  regen();
+})();
+</script>
+</body>
+</html>

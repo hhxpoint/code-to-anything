@@ -1,0 +1,66 @@
+# 分类学：如何给一个 code2anything 工作定位
+
+任何一个「代码生成 X」的系统都可以沿四个正交轴定位。本仓库的 demo 与追踪的前沿工作都映射在这四轴上。
+
+## 轴一：输出模态（What）
+
+| 模态 | 不可编辑形态 | 代码形态 | 代码优势 |
+| --- | --- | --- | --- |
+| 视频 | mp4 / 帧序列 | Manim / Remotion / 时间轴 DSL | 元素级修改、参数化、可重渲染 |
+| 3D | 三角网格 | OpenSCAD / CadQuery / bpy | B-Rep、可加工、约束驱动 |
+| 矢量图 | PNG / 位图 | SVG | 无限缩放、分层可编辑 |
+| 音频 | wav / mp3（波形） | pattern / 乐谱 / DSP 图 | 确定性、可分析、可混音编辑 |
+| UI | 截图 / 设计稿 | HTML / React | 可运行、可交互、可测试 |
+
+## 轴二：代码表示（How）
+
+1. **宿主通用语言**：Python（Manim、CadQuery）、JavaScript（Remotion、Web Audio）、Haskell（Tidal）。
+   - 优点：LLM 语料充足；缺点：自由度大、约束弱。
+2. **领域 DSL**：pattern 字符串（Strudel）、SVG 语法、ABC 乐谱。
+   - 优点：token 效率高、约束内建；缺点：语料少、模型需要专门训练。
+3. **结构化数据 + 解释器**：JSON 场景图 → 渲染器。
+   - 优点：最可控、最容易验证；缺点：表达能力受限于解释器。
+   - 本仓库的多个 demo 采用这一层（如 code2video 的逐帧函数本质是「时间轴 DSL 的退化形态」，code2music 是 pattern DSL）。
+
+## 轴三：运行时（Where）
+
+| 运行时 | 特点 | 代表 |
+| --- | --- | --- |
+| 浏览器 | 零安装、单文件分发、易演示 | 本仓库全部 demo、Strudel、Remotion（部分） |
+| 本地 Python | 生态成熟、渲染重 | Manim、CadQuery、Blender |
+| 云端 GPU | 大模型 + 大渲染 | Code2Video 流水线 |
+| 游戏 / DCC 引擎 | 实时、可交互 | Blender bpy、Unity/UE 脚本 |
+
+**本仓库的取舍**：一律选浏览器。理由见 [manifesto.md](manifesto.md) 原则三——零构建是抗腐烂的最强手段。代价是放弃重度渲染能力，接受 Canvas/WebGL 的表现上限。
+
+## 轴四：验证回路（Verify）
+
+从弱到强：
+
+0. **无验证**：一次生成，直接交付。（2024 年之前的常态）
+1. **执行验证**：代码能否无错运行。BenchCAD 的 VSR、CAD-Coder 的 VSR。
+2. **渲染验证**：渲染结果是否满足几何/布局约束（无遮挡、无越界、对比度达标）。Code2Video 的 Critic 用 VLM 做这一层。
+3. **语义验证**：产物是否传达了预期知识/意图。MMMC 的 TeachQuiz——让 VLM 只看视频答题。
+4. **人类盲评**：Code2Video 对代理粒度、物理模拟、提示增强三因素做了盲测人类评估。
+
+本仓库的 demo 目前处在第 1–2 层之间（编译错误会显示、渲染结果肉眼可查），roadmap 中计划补充自动化截图比对（渲染差分）。
+
+## 定位表：本仓库与前沿工作
+
+| 工作 | 模态 | 表示 | 运行时 | 验证回路 |
+| --- | --- | --- | --- | --- |
+| Code2Video | 视频 | Manim/Python | 云端 Python | 执行 + VLM Critic + TeachQuiz |
+| Coda-DaVinci | 视频 | 3D proxy 代码 + 渲染代码 | 云端 | 代理仿真 + 视频评估 |
+| CAD-Coder | CAD | CadQuery | 本地 Python | 执行（VSR） |
+| BenchCAD | CAD | CadQuery | 本地 Python | 执行验证的数据集本身 |
+| Qwen-SVG | 图+动+声 | SVG + CSS + JS | 浏览器 | 渲染（视觉比对） |
+| StarVector | SVG | SVG | 本地推理 | 图像相似度指标 |
+| Strudel | 音乐 | pattern DSL | 浏览器 | 听觉（人类） |
+| **code2video（本仓库）** | 视频 | 逐帧函数（时间轴 DSL） | 浏览器 | 确定性渲染 + 肉眼核对 |
+| **code23d（本仓库）** | CAD | 参数化 JS + Three.js | 浏览器 | 重建无错 + STL 导出 |
+| **code2music（本仓库）** | 音频 | 16 步 pattern DSL | 浏览器 | 离线确定性渲染（采样一致） |
+| **code2svg（本仓库）** | 矢量图 | 直接生成 SVG | 浏览器 | SVG 合法性 + 视觉核对 |
+
+## 使用方式
+
+评估一个新工作（论文或产品）时，按四轴填表。若在「表示」轴上停留在不可编辑形态，或在「验证」轴上停在 0 层，则不应进入本仓库 demo 队列——无论它的演示视频多好看。这条规则直接来自 [manifesto.md](manifesto.md) 的四问过滤器。
