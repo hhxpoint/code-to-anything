@@ -13,6 +13,8 @@
 ## v0.2 — 闭环（预计 2026-12 ~ 2027-01）
 
 - [ ] **渲染差分评测**：对每个 demo 引入「固定输入 → 截图 → 像素哈希」，CI 中比对，防止自动化改坏 demo。这是把 demo 从「第 1 层验证」推到「第 2 层」的第一步。
+  - [x] 2026-12-14：静态门禁先行——结构 / 内联脚本语法 / import map / 本地链接 / HTTP 200（[`tools/check.mjs`](../tools/check.mjs) + [`.github/workflows/verify.yml`](../.github/workflows/verify.yml)）。
+  - [ ] 截图哈希：待评估离线 Chromium / Playwright 方案。
 - [ ] **LLM 在环 playground**（可选、自带 API Key、浏览器直连）：用户给一句需求 → 模型生成 demo 的脚本 → 渲染预览 → 报错自动回灌修复。这是 Code2Video 闭环的最小复刻。
 - [ ] code2video 支持场景时间轴编辑（拖动关键帧 → 序列化回代码）。
 

@@ -42,6 +42,16 @@ python -m http.server 8000
 
 也可以直接部署到任何静态托管——仓库自带 GitHub Pages 工作流（[.github/workflows/pages.yml](.github/workflows/pages.yml)），推送 `main` 即自动发布。
 
+## 验证
+
+零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18）：
+
+```bash
+node tools/check.mjs
+```
+
+每次 push / PR 由 [.github/workflows/verify.yml](.github/workflows/verify.yml) 自动运行；截图哈希回归见[路线图](docs/roadmap.md)。
+
 ## 仓库结构
 
 ```
@@ -58,7 +68,9 @@ code-to-anything/
 │   ├── taxonomy.md           # 分类学：输出模态 × 表示 × 运行时 × 验证回路
 │   ├── roadmap.md            # 路线图
 │   └── journal/              # 每日研究日志（YYYY-MM-DD.md）
-└── .github/workflows/        # Pages 自动部署
+├── tools/
+│   └── check.mjs             # 零依赖静态门禁（结构 / 语法 / 链接 / HTTP）
+└── .github/workflows/        # Pages 部署 + 静态门禁 CI
 ```
 
 ## 每日自动迭代
@@ -67,7 +79,7 @@ code-to-anything/
 
 1. 检索 code→X 方向的最新进展（论文 / 工具），核实来源后写入当日日志；
 2. 每次只做一个**小而完整**的改进（新 demo / demo 增强 / 文档补充），保持可审查；
-3. 本地验证页面可打开后，自动提交并推送。
+3. 跑 `node tools/check.mjs` 通过后，自动提交并推送。
 
 日志即历史，见 [docs/journal/](docs/journal/)。设计原则与取舍见 [docs/manifesto.md](docs/manifesto.md)。
 
