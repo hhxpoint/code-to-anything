@@ -24,7 +24,7 @@
 | Demo | 方向 | 一句话 | 入口 |
 | --- | --- | --- | --- |
 | **code2video** | 代码 → 视频 | 时间轴函数 DSL 逐帧渲染 Canvas 动画，可导出 WebM | [demos/code2video](demos/code2video/) |
-| **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
+| **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 网格质检（水密/体积）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → Web Audio 离线合成 → 导出 WAV | [demos/code2music](demos/code2music/) |
 | **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报 | [demos/code2svg](demos/code2svg/) |
 

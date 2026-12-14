@@ -100,7 +100,7 @@
     border-top: 1px solid var(--line);
     align-items: center; flex-wrap: wrap;
   }
-  #stats { margin-left: auto; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+  #stats { margin-left: auto; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; text-align: right; line-height: 1.6; }
   #vp { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   #canvasHost { position: absolute; inset: 0; }
   #canvasHost canvas { width: 100% !important; height: 100% !important; display: block; }
@@ -142,7 +142,7 @@
 
 <main>
   <section class="panel">
-    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。</div>
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做机器质检：三角面 / 包围盒 / 体积 / 水密性。</div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
     <div class="toolbar">
@@ -272,17 +272,95 @@ function setWire(obj, on) {
   });
 }
 
+function fmtVol(v) {
+  if (!isFinite(v)) return '—';
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'e6';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'e3';
+  return v.toFixed(0);
+}
+
+// 体积用散度定理逐三角形累加；水密性要求每条边恰好被 2 个三角形共享。
+// 顶点按坐标焊接：索引几何的接缝、挤出几何的重复顶点都视为同一点。
+function analyzeGeometry(g) {
+  const pos = g.attributes.position;
+  if (!pos) return null;
+  const idx = g.index;
+  const tris = Math.floor((idx ? idx.count : pos.count) / 3);
+  if (!tris) return null;
+
+  let vol = 0, open = 0, nonManifold = 0;
+  const edges = new Map();
+  const weld = new Map();
+  const checkEdges = tris <= 200000;
+  const weldId = (i) => {
+    const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+    let id = weld.get(k);
+    if (id === undefined) { id = weld.size; weld.set(k, id); }
+    return id;
+  };
+  const addEdge = (a, b) => {
+    const k = a < b ? a + '|' + b : b + '|' + a;
+    edges.set(k, (edges.get(k) || 0) + 1);
+  };
+
+  for (let t = 0; t < tris; t++) {
+    const ia = idx ? idx.getX(t * 3) : t * 3;
+    const ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+    const ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
+    const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
+    const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
+    vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+    if (!checkEdges) continue;
+    const a = weldId(ia), b = weldId(ib), c = weldId(ic);
+    addEdge(a, b); addEdge(b, c); addEdge(c, a);
+  }
+
+  if (checkEdges) {
+    for (const n of edges.values()) {
+      if (n === 1) open++;
+      else if (n > 2) nonManifold++;
+    }
+  }
+  return { tris, verts: checkEdges ? weld.size : pos.count, vol: Math.abs(vol), open, nonManifold, checked: checkEdges };
+}
+
 function updateStats() {
-  let tris = 0;
   const seen = new Set();
+  let tris = 0, verts = 0, vol = 0, open = 0, nonManifold = 0, checked = true, meshes = 0;
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const g = o.geometry;
     if (seen.has(g)) return;
     seen.add(g);
-    tris += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+    meshes++;
+    const a = analyzeGeometry(g);
+    if (!a) return;
+    tris += a.tris;
+    verts += a.verts;
+    vol += a.vol;
+    open += a.open;
+    nonManifold += a.nonManifold;
+    checked = checked && a.checked;
   });
-  statsEl.textContent = `三角面 ${Math.round(tris).toLocaleString()} · 单位：任意（导出即 STL）`;
+  if (!meshes) { statsEl.textContent = '—'; return; }
+
+  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  const parts = [
+    '三角面 ' + Math.round(tris).toLocaleString(),
+    '顶点 ' + verts.toLocaleString(),
+    '包围盒 ' + [size.x, size.y, size.z].map((v) => v.toFixed(0)).join('×')
+  ];
+  if (!checked) parts.push('水密性：网格过大未检查');
+  else if (open === 0) {
+    const tag = nonManifold === 0 ? '水密 ✓' : '闭合 ✓ · 重合边 ' + nonManifold;
+    parts.push(tag + ' · 体积 ' + fmtVol(vol));
+  } else {
+    parts.push('非水密 · 开放边 ' + open + (nonManifold ? ' · 非流形边 ' + nonManifold : '') + '（壳体）');
+  }
+
+  statsEl.textContent = parts.join(' · ');
+  statsEl.title = '网格质检：体积用散度定理逐三角形累加；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。开放边 > 0 表示曲面未封口；重合边 > 0 表示有重复面，切片器通常可处理。单位：任意。';
 }
 
 function showErr(e) {
