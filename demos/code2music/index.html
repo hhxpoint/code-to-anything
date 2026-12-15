@@ -105,6 +105,35 @@
   .legend .h { color: #a78bfa; }
   .legend .b { color: #fbbf24; }
   .legend .l { color: #34d399; }
+  .seq-wrap { overflow-x: auto; }
+  .seq {
+    display: grid;
+    grid-template-columns: 52px repeat(16, minmax(26px, 1fr));
+    gap: 4px; min-width: 520px;
+  }
+  .seq .head, .seq .rowlabel {
+    display: flex; align-items: center;
+    font-family: ui-monospace, Consolas, monospace; font-size: 11px;
+    color: var(--dim); user-select: none;
+  }
+  .seq .head { justify-content: center; }
+  .seq .rowlabel { justify-content: flex-start; font-weight: 600; }
+  .seq .cell {
+    appearance: none; padding: 0; height: 30px;
+    border-radius: 6px; border: 1px solid var(--line);
+    background: #0a0d15; color: var(--dim);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    transition: border-color .12s, background .12s, color .12s;
+  }
+  .seq .cell:hover { border-color: var(--vc, var(--cyan)); }
+  .seq .cell.on {
+    background: var(--vc, var(--cyan));
+    border-color: var(--vc, var(--cyan));
+    color: #07080d;
+  }
+  .seq .cell:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  .seq-info { font-size: 12px; color: var(--dim); margin-top: 10px; line-height: 1.55; }
   @media (max-width: 900px) {
     body { overflow: auto; }
     main { grid-template-columns: 1fr; }
@@ -140,6 +169,11 @@
       <canvas id="wave" width="1200" height="170"></canvas>
     </div>
     <div class="card">
+      <h3>步进网格（pattern ⇄ 网格 双向编辑 · 与左侧代码实时同步）</h3>
+      <div class="seq-wrap"><div id="grid" class="seq" role="grid" aria-label="16 步 pattern 步进网格"></div></div>
+      <div id="gridInfo" class="seq-info"></div>
+    </div>
+    <div class="card">
       <h3>输出</h3>
       <audio id="player" controls hidden></audio>
       <div id="status" class="status">尚未渲染。点击「渲染并播放」。</div>
@@ -167,6 +201,8 @@
   const dlBtn = document.getElementById('download');
   const presetEl = document.getElementById('preset');
   const renderBtn = document.getElementById('render');
+  const gridEl = document.getElementById('grid');
+  const gridInfoEl = document.getElementById('gridInfo');
 
   let lastBlob = null;
 
@@ -442,6 +478,121 @@
     c.stroke();
   }
 
+  // ---------- 步进网格（pattern ⇄ 网格 双向同步） ----------
+  const VOICES = [
+    { name: 'kick', color: '#38bdf8' },
+    { name: 'snare', color: '#f472b6' },
+    { name: 'hat', color: '#a78bfa' },
+    { name: 'bass', color: '#fbbf24' },
+    { name: 'lead', color: '#34d399' }
+  ];
+  const PERC_CYCLE = ['x', '.'];
+  const MELO_CYCLE = ['.', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+  function safeParse(src) {
+    try { return parse(src); } catch { return null; }
+  }
+
+  function renderGrid(ast, focus) {
+    gridEl.innerHTML = '';
+    const corner = document.createElement('div');
+    corner.className = 'head';
+    corner.textContent = '步';
+    gridEl.appendChild(corner);
+    for (let i = 0; i < 16; i++) {
+      const h = document.createElement('div');
+      h.className = 'head';
+      h.textContent = (i + 1).toString().padStart(2, '0');
+      if (i % 4 === 0) h.style.color = 'var(--cyan)';
+      gridEl.appendChild(h);
+    }
+    if (!ast) {
+      gridInfoEl.textContent = '当前代码无法解析，网格暂不可用（修复左侧代码后自动恢复）。';
+      return;
+    }
+    for (const v of VOICES) {
+      const label = document.createElement('div');
+      label.className = 'rowlabel';
+      label.style.color = v.color;
+      label.textContent = v.name;
+      gridEl.appendChild(label);
+      const perc = PERC.has(v.name);
+      const pat = (ast.voices[v.name] || '');
+      for (let step = 0; step < 16; step++) {
+        const ch = pat[step] || '.';
+        const active = perc ? /[xXoO]/.test(ch) : /[0-9]/.test(ch);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cell' + (active ? ' on' : '');
+        btn.style.setProperty('--vc', v.color);
+        btn.dataset.v = v.name;
+        btn.dataset.s = step;
+        btn.textContent = active ? (perc ? 'x' : ch) : '·';
+        btn.title = `${v.name} · 第 ${step + 1} 步 · ${active ? ch : '休止'}`;
+        btn.setAttribute('aria-label', `${v.name} 第 ${step + 1} 步 ${active ? ch : '休止'}`);
+        btn.addEventListener('click', (e) => cycleCell(v.name, step, e.shiftKey ? -1 : 1));
+        gridEl.appendChild(btn);
+      }
+    }
+    const missing = VOICES.filter((v) => !ast.voices[v.name]).map((v) => v.name);
+    const lens = Object.entries(ast.voices).map(([k, p]) => `${k}:${p.length}`).join(' · ');
+    let info = `声部 ${Object.keys(ast.voices).length}/5 · 16 步 = 1 小节 · 长度 ${lens}。点击格子循环切换，Shift+点击反向；网格与左侧代码双向同步。`;
+    if (missing.length) info += ` 未出现的声部（${missing.join('、')}）点击格子会自动追加到代码。`;
+    if (Object.values(ast.voices).some((p) => p.length > 16)) info += ' 有 pattern 超过 16 步，网格只显示循环的前 16 步。';
+    gridInfoEl.textContent = info;
+    if (focus) {
+      const target = gridEl.querySelector(`.cell[data-v="${focus.voice}"][data-s="${focus.step}"]`);
+      if (target) target.focus();
+    }
+  }
+
+  function updateVoiceInSource(src, name, pattern) {
+    const lines = src.split('\n');
+    const re = new RegExp('^(\\s*' + name + ')(\\s+)([.xXoO0-9\\s\\-]+)$', 'i');
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(re);
+      if (m) {
+        lines[i] = m[1] + m[2] + pattern;
+        return lines.join('\n');
+      }
+    }
+    const sep = src.endsWith('\n') ? '' : '\n';
+    return src + sep + name.padEnd(6) + ' ' + pattern;
+  }
+
+  function cycleCell(name, step, dir) {
+    const ast = safeParse(codeEl.value);
+    if (!ast) {
+      showErr(new Error('当前代码无法解析，请先修复后再编辑网格'));
+      return;
+    }
+    const perc = PERC.has(name);
+    const pat = ast.voices[name] || '';
+    const cur = pat[step] || '.';
+    const cycle = perc ? PERC_CYCLE : MELO_CYCLE;
+    let idx;
+    if (perc) idx = /[xXoO]/.test(cur) ? 0 : 1;
+    else idx = /[0-9]/.test(cur) ? Math.max(0, cycle.indexOf(cur)) : 0;
+    idx = (idx + dir + cycle.length) % cycle.length;
+    const next = cycle[idx];
+    const padded = pat.padEnd(step + 1, '.');
+    const newPat = padded.slice(0, step) + next + padded.slice(step + 1);
+    codeEl.value = updateVoiceInSource(codeEl.value, name, newPat);
+    hideErr();
+    scheduleRenderFromGrid({ voice: name, step });
+  }
+
+  let gridTimer = null;
+  let pendingRender = false;
+  function scheduleRenderFromGrid(focus) {
+    renderGrid(safeParse(codeEl.value), focus);
+    clearTimeout(gridTimer);
+    gridTimer = setTimeout(() => {
+      if (busy) { pendingRender = true; return; }
+      renderAndPlay();
+    }, 320);
+  }
+
   // ---------- 主流程 ----------
   let busy = false;
 
@@ -453,6 +604,8 @@
     statusEl.textContent = '解析 pattern…';
     try {
       const ast = parse(codeEl.value);
+      const active = gridEl.contains(document.activeElement) ? document.activeElement : null;
+      renderGrid(ast, active && active.dataset.v ? { voice: active.dataset.v, step: +active.dataset.s } : null);
       statusEl.textContent = `离线渲染中 · ${ast.cfg.bars} 循环 × 16 步 @ ${ast.cfg.bpm} BPM …`;
       const { buffer, duration } = await renderMusic(ast);
       lastBlob = encodeWav(buffer);
@@ -471,10 +624,15 @@
       player.play().catch(() => { /* 浏览器可能拦截自动播放，可用播放器控件 */ });
     } catch (e) {
       showErr(e);
+      renderGrid(null);
       statusEl.textContent = '渲染失败';
     } finally {
       busy = false;
       renderBtn.disabled = false;
+      if (pendingRender) {
+        pendingRender = false;
+        renderAndPlay();
+      }
     }
   }
 
@@ -517,6 +675,7 @@ lead   7.9.....5...4...`
     codeEl.value = PRESETS[presetEl.value];
     renderAndPlay();
   });
+  codeEl.addEventListener('input', () => renderGrid(safeParse(codeEl.value)));
   codeEl.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -540,6 +699,7 @@ lead   7.9.....5...4...`
   })();
 
   codeEl.value = PRESETS.groove;
+  renderGrid(safeParse(codeEl.value));
 })();
 </script>
 </body>
