@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code2ui · 声明式 UI DSL 即界面代码</title>
+<style>
+  :root {
+    --bg: #07080d;
+    --panel: #0d1018;
+    --line: #1c2233;
+    --ink: #e6e9f2;
+    --dim: #8f9aaf;
+    --cyan: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(13,16,24,.7);
+  }
+  .title { font-weight: 700; }
+  .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; }
+  select {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 8px; font-size: 13px;
+  }
+  button {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s;
+  }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.5); color: var(--cyan); }
+  main {
+    flex: 1; display: grid;
+    grid-template-columns: 440px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .editor {
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--line);
+    min-height: 0; background: #090b12;
+  }
+  .hint {
+    padding: 9px 12px; font-size: 12px; color: var(--dim);
+    line-height: 1.6; border-bottom: 1px solid var(--line);
+  }
+  .hint code { color: var(--cyan); }
+  #code {
+    flex: 1; width: 100%; resize: none;
+    border: 0; outline: none; background: transparent;
+    color: #cdd7e8;
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 13px; line-height: 1.7;
+    padding: 12px 14px; tab-size: 2;
+  }
+  .err {
+    margin: 0; padding: 10px 12px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; color: #fecaca;
+    background: rgba(248,113,113,.08);
+    border-top: 1px solid rgba(248,113,113,.3);
+    white-space: pre-wrap; max-height: 26%; overflow: auto;
+  }
+  .stage {
+    display: flex; flex-direction: column;
+    padding: 16px; gap: 12px; min-width: 0; min-height: 0;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .card h3 {
+    margin: 0 0 8px; font-size: 13px;
+    color: var(--dim); font-weight: 600; letter-spacing: .04em;
+  }
+  .preview-card { flex: 1; }
+  #preview {
+    flex: 1; width: 100%; min-height: 0;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: #000;
+  }
+  .source-card { height: 176px; flex: none; }
+  #source {
+    flex: 1; margin: 0; min-height: 0; overflow: auto;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 11px; line-height: 1.55; color: #7f8ea8;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .status { font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .editor { height: 46vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .stage { height: 86vh; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">code2ui <span>· 声明式 UI DSL → 可运行 HTML · ui = f(code)</span></div>
+  <div class="actions">
+    <select id="preset" title="预设 UI 规格">
+      <option value="report">预设：周报卡片</option>
+      <option value="form">预设：登录表单</option>
+      <option value="dash">预设：数据面板</option>
+    </select>
+    <button id="run" class="primary">编译并预览</button>
+    <button id="copy">复制 HTML</button>
+    <button id="download">下载 HTML</button>
+  </div>
+</header>
+
+<main>
+  <section class="editor">
+    <div class="hint">
+      <code>theme</code> 选配色；块：<code>card "标题" {</code> / <code>row {</code>，每行一条，<code>}</code> 单独成行；
+      叶子：<code>heading</code> <code>subtitle</code> <code>text</code> <code>stat</code> <code>progress</code>
+      <code>badge</code> <code>button</code> <code>input</code> <code>bullets</code> <code>divider</code>。
+      字符串用双引号，<code>//</code> 为注释。预览就是导出 HTML 的渲染结果。
+    </div>
+    <textarea id="code" spellcheck="false"></textarea>
+    <pre id="err" class="err" hidden></pre>
+  </section>
+  <section class="stage">
+    <div class="card preview-card">
+      <h3>实时预览（iframe srcdoc 渲染的就是下方生成的 HTML，零脚本、零外部依赖）</h3>
+      <iframe id="preview" title="UI 预览" sandbox=""></iframe>
+    </div>
+    <div class="card source-card">
+      <h3>生成的独立 HTML（同一份代码，预览与导出同源）</h3>
+      <pre id="source"></pre>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const codeEl = document.getElementById('code');
+  const errEl = document.getElementById('err');
+  const previewEl = document.getElementById('preview');
+  const sourceEl = document.getElementById('source');
+  const presetEl = document.getElementById('preset');
+
+  // ---------- 设计令牌 ----------
+  const THEMES = {
+    aurora: {
+      bg: '#070a12', panel: '#101524', line: '#222b45',
+      ink: '#e8edf7', dim: '#93a0ba',
+      accent: '#38bdf8', accent2: '#a78bfa'
+    },
+    sunset: {
+      bg: '#120a0a', panel: '#1c1012', line: '#3a2024',
+      ink: '#fbeef0', dim: '#c2a3a8',
+      accent: '#fb923c', accent2: '#f43f5e'
+    },
+    mint: {
+      bg: '#07110e', panel: '#0d1c17', line: '#1e3a30',
+      ink: '#e6f6ef', dim: '#8fb5a6',
+      accent: '#34d399', accent2: '#22d3ee'
+    }
+  };
+
+  const PRESETS = {
+    report: `theme aurora
+heading "本周迭代"
+subtitle "代码即界面：同一份 spec 编译出预览与可导出的 HTML。"
+
+card "进展概览" {
+  badge "v0.1 · 自动维护"
+  row {
+    stat "提交" "23"
+    stat "完成率" "86%"
+    stat "打开 demo" "5"
+  }
+  progress 86 "里程碑完成度"
+}
+
+card "关键改动" {
+  bullets "code2ui：声明式 DSL → 语义化 HTML" "预览与导出共享同一个 compile(spec) 纯函数" "未知组件 / 缺参数在编译期直接报错"
+  divider
+  input "项目名" "code-to-anything"
+  button "导出 HTML" primary
+}
+`,
+    form: `theme mint
+heading "欢迎回来"
+subtitle "一个登录表单，也是一段可读、可 diff、可导出的代码。"
+
+card {
+  badge "单文件 · 零依赖"
+  input "邮箱" "you@example.com"
+  input "密码" "至少 8 位"
+  divider
+  button "登录" primary
+  button "忘记密码"
+  text "所有控件都是静态 HTML 与内联 CSS，不包含任何脚本。"
+}
+`,
+    dash: `theme sunset
+heading "渲染质量面板"
+subtitle "ui = f(spec)：同样的输入永远编译出同样的字节。"
+
+card "核心指标" {
+  row {
+    stat "页面体积" "6.4 KB"
+    stat "外部请求" "0"
+    stat "脚本行数" "0"
+  }
+}
+
+card "任务完成度" {
+  progress 92 "结构编译"
+  progress 68 "主题令牌"
+  progress 41 "组件覆盖"
+  divider
+  row {
+    badge "确定性"
+    badge "可导出"
+  }
+  button "复制 HTML" primary
+}
+`
+  };
+
+  // ---------- 词法 ----------
+  function tokenize(str, ln) {
+    const out = [];
+    const re = /"((?:[^"\\]|\\.)*)"|([^\s"]+)/g;
+    let m;
+    while ((m = re.exec(str))) {
+      if (m[1] !== undefined) out.push(m[1].replace(/\\(.)/g, '$1'));
+      else out.push(m[2]);
+    }
+    if (str.replace(re, '').trim()) {
+      throw new Error(`第 ${ln} 行：字符串没有闭合`);
+    }
+    return out;
+  }
+
+  const SPECS = {
+    heading: { min: 1, max: 1 },
+    subtitle: { min: 1, max: 1 },
+    text: { min: 1, max: 1 },
+    stat: { min: 2, max: 2 },
+    progress: { min: 2, max: 2 },
+    badge: { min: 1, max: 1 },
+    button: { min: 1, max: 2 },
+    input: { min: 2, max: 2 },
+    bullets: { min: 1, max: 16 },
+    divider: { min: 0, max: 0 }
+  };
+  const CONTAINERS = ['card', 'row'];
+
+  // ---------- 语法 ----------
+  function parse(src) {
+    const lines = src.replace(/\r\n?/g, '\n').split('\n');
+    const root = { type: 'root', children: [], line: 1 };
+    const stack = [root];
+    let theme = 'aurora';
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i].trim();
+      if (!raw || raw.startsWith('//')) continue;
+      const ln = i + 1;
+
+      if (raw === '}') {
+        if (stack.length === 1) throw new Error(`第 ${ln} 行：多余的 }`);
+        stack.pop();
+        continue;
+      }
+
+      const m = raw.match(/^([A-Za-z]+)\b(.*)$/);
+      if (!m) throw new Error(`第 ${ln} 行：无法解析「${raw}」`);
+      const type = m[1];
+      let rest = m[2].trim();
+
+      if (type === 'theme') {
+        if (stack.length !== 1) throw new Error(`第 ${ln} 行：theme 只能写在顶层`);
+        const args = tokenize(rest, ln);
+        if (args.length !== 1 || !THEMES[args[0]]) {
+          throw new Error(`第 ${ln} 行：theme 需要 ${Object.keys(THEMES).join(' / ')} 之一`);
+        }
+        theme = args[0];
+        continue;
+      }
+
+      const isBlock = rest.endsWith('{');
+      const bare = rest.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+      if (bare.includes('{') && !isBlock) {
+        throw new Error(`第 ${ln} 行：{ 应位于行末，子块内容从下一行开始`);
+      }
+      if (bare.includes('}')) {
+        throw new Error(`第 ${ln} 行：} 需要单独成行`);
+      }
+      if (isBlock) rest = rest.slice(0, -1).trim();
+      const args = tokenize(rest, ln);
+
+      if (isBlock) {
+        if (!CONTAINERS.includes(type)) throw new Error(`第 ${ln} 行：${type} 不支持 { } 子块`);
+        if (type === 'card' && args.length > 1) throw new Error(`第 ${ln} 行：card 最多接受 1 个标题参数`);
+        if (type === 'row' && args.length > 0) throw new Error(`第 ${ln} 行：row 不接受参数`);
+        const node = { type, args, children: [], line: ln };
+        stack[stack.length - 1].children.push(node);
+        stack.push(node);
+        continue;
+      }
+
+      if (CONTAINERS.includes(type)) throw new Error(`第 ${ln} 行：${type} 需要以 { 开始子块`);
+      const spec = SPECS[type];
+      if (!spec) throw new Error(`第 ${ln} 行：未知组件 ${type}`);
+      if (args.length < spec.min || args.length > spec.max) {
+        const need = spec.min === spec.max ? `${spec.min}` : `${spec.min}–${spec.max}`;
+        throw new Error(`第 ${ln} 行：${type} 需要 ${need} 个参数，实际 ${args.length} 个`);
+      }
+      if (type === 'progress') {
+        const n = Number(args[0]);
+        if (!Number.isFinite(n) || n < 0 || n > 100) {
+          throw new Error(`第 ${ln} 行：progress 的数值应在 0–100 之间`);
+        }
+      }
+      if (type === 'button' && args[1] !== undefined && args[1] !== 'primary') {
+        throw new Error(`第 ${ln} 行：button 的第二个参数只能是 primary`);
+      }
+      stack[stack.length - 1].children.push({ type, args, line: ln });
+    }
+
+    if (stack.length !== 1) {
+      throw new Error(`第 ${stack[stack.length - 1].line} 行：子块缺少对应的 }`);
+    }
+    return { theme, nodes: root.children };
+  }
+
+  // ---------- 编译 ----------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
+  function renderNode(node, ctx) {
+    const a = node.args;
+    switch (node.type) {
+      case 'heading':
+        if (!ctx.title) ctx.title = a[0];
+        return `<h1>${esc(a[0])}</h1>`;
+      case 'subtitle':
+        return `<p class="subtitle">${esc(a[0])}</p>`;
+      case 'text':
+        return `<p>${esc(a[0])}</p>`;
+      case 'card': {
+        const inner = node.children.map((c) => renderNode(c, ctx)).join('\n');
+        const h2 = a[0] !== undefined ? `<h2>${esc(a[0])}</h2>\n` : '';
+        return `<section class="card">\n${h2}<div class="card-body">\n${inner}\n</div>\n</section>`;
+      }
+      case 'row': {
+        const inner = node.children.map((c) => renderNode(c, ctx)).join('\n');
+        return `<div class="row">\n${inner}\n</div>`;
+      }
+      case 'stat':
+        return `<div class="stat"><div class="label">${esc(a[0])}</div><div class="value">${esc(a[1])}</div></div>`;
+      case 'progress': {
+        const n = Math.round(Number(a[0]));
+        return `<div class="progress"><div class="progress-head"><span>${esc(a[1])}</span><span>${n}%</span></div>` +
+          `<div class="bar"><i style="width:${n}%"></i></div></div>`;
+      }
+      case 'badge':
+        return `<span class="badge">${esc(a[0])}</span>`;
+      case 'button': {
+        const cls = a[1] === 'primary' ? 'btn primary' : 'btn';
+        return `<button type="button" class="${cls}">${esc(a[0])}</button>`;
+      }
+      case 'input':
+        return `<div class="field"><label>${esc(a[0])}</label><input placeholder="${esc(a[1])}"></div>`;
+      case 'bullets':
+        return `<ul>\n${a.map((x) => `<li>${esc(x)}</li>`).join('\n')}\n</ul>`;
+      case 'divider':
+        return '<hr>';
+      default:
+        throw new Error(`未实现的组件：${node.type}`);
+    }
+  }
+
+  function compile(src) {
+    const spec = parse(src);
+    const t = THEMES[spec.theme];
+    const ctx = { title: 'code2ui 界面' };
+    const body = spec.nodes.map((n) => renderNode(n, ctx)).join('\n');
+
+    const css = `:root {
+  --bg: ${t.bg}; --panel: ${t.panel}; --line: ${t.line};
+  --ink: ${t.ink}; --dim: ${t.dim};
+  --accent: ${t.accent}; --accent2: ${t.accent2};
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 26px 20px;
+  background: var(--bg); color: var(--ink);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  line-height: 1.6;
+}
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+.subtitle { margin: 0; color: var(--dim); font-size: 14px; }
+p { margin: 0; color: var(--dim); font-size: 13.5px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.card-body { display: flex; flex-direction: column; gap: 10px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 108px; }
+.stat { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat .label { font-size: 12px; color: var(--dim); }
+.stat .value { font-size: 22px; font-weight: 700; color: var(--accent); font-family: ui-monospace, Consolas, monospace; }
+.progress-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 5px; }
+.bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.badge {
+  align-self: flex-start; display: inline-block;
+  font-size: 11px; padding: 2px 10px; border-radius: 999px;
+  color: var(--accent); border: 1px solid var(--accent);
+  background: rgba(255,255,255,.03);
+}
+.btn {
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  padding: 8px 16px; border-radius: 9px;
+  color: var(--ink); background: transparent; border: 1px solid var(--line);
+}
+.btn.primary { border: 0; color: #06080f; background: linear-gradient(100deg, var(--accent), var(--accent2)); }
+.field label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+.field input {
+  width: 100%; font: inherit; font-size: 13px; padding: 8px 10px;
+  color: var(--ink); background: rgba(255,255,255,.03);
+  border: 1px solid var(--line); border-radius: 9px;
+}
+hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
+ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13.5px; }
+li { margin: 3px 0; }`;
+
+    const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(ctx.title)}</title>
+<style>
+${css}
+</style>
+</head>
+<body>
+<div class="wrap">
+${body}
+</div>
+</body>
+</html>`;
+
+    return { theme: spec.theme, title: ctx.title, html };
+  }
+
+  // ---------- 交互 ----------
+  let current = '';
+  let timer = 0;
+
+  function run() {
+    try {
+      const out = compile(codeEl.value);
+      current = out.html;
+      errEl.hidden = true;
+      errEl.textContent = '';
+      previewEl.srcdoc = out.html;
+      sourceEl.textContent = out.html;
+    } catch (e) {
+      errEl.hidden = false;
+      errEl.textContent = e.message || String(e);
+    }
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(run, 280);
+  }
+
+  codeEl.addEventListener('input', schedule);
+  codeEl.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      run();
+    }
+  });
+  document.getElementById('run').addEventListener('click', run);
+
+  presetEl.addEventListener('change', () => {
+    codeEl.value = PRESETS[presetEl.value] || PRESETS.report;
+    run();
+  });
+
+  document.getElementById('download').addEventListener('click', () => {
+    if (!current) return;
+    const blob = new Blob([current], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `code2ui-${presetEl.value}.html`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  });
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    if (!current) return;
+    try {
+      await navigator.clipboard.writeText(current);
+      sourceEl.scrollTop = 0;
+    } catch (e) {
+      errEl.hidden = false;
+      errEl.textContent = '复制失败（需要 https 或 localhost 环境）';
+    }
+  });
+
+  codeEl.value = PRESETS.report;
+  run();
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>code → anything · 代码即通用中间表示</title>
-<meta name="description" content="code2anything 探索：代码生成视频、3D/CAD、音乐、矢量图。纯前端单文件 demo，每日自动迭代。">
+<meta name="description" content="code2anything 探索：代码生成视频、3D/CAD、音乐、矢量图、UI。纯前端单文件 demo，每日自动迭代。">
 <style>
   :root {
     --bg: #05060b;
@@ -238,6 +238,12 @@
     border: 1px solid rgba(52,211,153,.35);
     box-shadow: 0 0 0 18px rgba(52,211,153,.05), 0 0 60px rgba(52,211,153,.12);
   }
+  .art-ui { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 7px; padding: 34px 22px 18px; }
+  .art-ui .b { border-radius: 6px; border: 1px solid rgba(56,189,248,.24); background: rgba(56,189,248,.08); }
+  .art-ui .b.h { height: 12px; width: 46%; border-color: rgba(167,139,250,.35); background: rgba(167,139,250,.14); }
+  .art-ui .b.r { display: flex; gap: 7px; flex: 1; border: 0; background: transparent; }
+  .art-ui .b.r i { flex: 1; border-radius: 6px; border: 1px solid rgba(56,189,248,.22); background: linear-gradient(180deg, rgba(56,189,248,.16), rgba(167,139,250,.05)); }
+  .art-ui .b.f { height: 18px; width: 34%; border-color: rgba(244,114,182,.4); background: rgba(244,114,182,.14); }
 
   /* ---------- why ---------- */
   .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -311,7 +317,7 @@
     <h1>生成程序，<span class="grad">而不是像素。</span></h1>
     <p class="sub">
       代码是最紧凑、可编辑、可验证、可确定性渲染的<b>通用中间表示</b>。
-      这里追踪 code→video / 3D / music / SVG 的前沿，
+      这里追踪 code→video / 3D / music / SVG / UI 的前沿，
       并把每个方向落成一个<b>浏览器里一分钟跑通的单文件 demo</b>。
     </p>
     <div class="cta">
@@ -323,7 +329,7 @@
       <span class="chip"><b>3D / CAD</b> · CadQuery / BenchCAD</span>
       <span class="chip"><b>music</b> · Strudel / live coding</span>
       <span class="chip"><b>SVG</b> · Qwen-SVG / StarVector</span>
-      <span class="chip"><b>UI</b> · generative UI（追踪中）</span>
+      <span class="chip"><b>UI</b> · 声明式 UI DSL / GenUI</span>
     </div>
   </header>
 
@@ -397,6 +403,23 @@
           <h3>code2svg<em>代码 → 矢量图</em></h3>
           <p>种子化流场直接输出 SVG 代码——预览即是代码渲染的结果，下载即得可编辑矢量图。</p>
           <div class="tags"><span class="tag">SVG</span><span class="tag">flow field</span><span class="tag">vector</span></div>
+        </div>
+        <span class="go">打开 →</span>
+      </a>
+
+      <a class="card" href="demos/code2ui/">
+        <div class="thumb">
+          <span class="mono">html = compile(spec)</span>
+          <div class="art-ui">
+            <div class="b h"></div>
+            <div class="b r"><i></i><i></i><i></i></div>
+            <div class="b f"></div>
+          </div>
+        </div>
+        <div class="card-body">
+          <h3>code2ui<em>代码 → 界面</em></h3>
+          <p>声明式 UI DSL（卡片 / 行 / 统计 / 进度条 / 表单控件）经纯函数编译为语义化 HTML；预览即导出，改代码即刻重渲染。</p>
+          <div class="tags"><span class="tag">UI DSL</span><span class="tag">design tokens</span><span class="tag">HTML</span></div>
         </div>
         <span class="go">打开 →</span>
       </a>

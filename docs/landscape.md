@@ -54,7 +54,9 @@
 ## 5. code → UI
 
 - **Generative UI / Artifacts**（v0.dev、Claude Artifacts 等）：模型输出的是可运行的 React/HTML 组件代码，而非设计稿截图。
+- **Rethinking the UI of GenUI: A Tale of Two Designs**（arXiv [2606.13843](https://arxiv.org/abs/2606.13843)，v3 2026-11-04）：对 24 位产品与 UX 从业者的对照研究发现——结构化输入暴露了关键维度但抬高门槛；广度优先流程能呈现更多可能，但多屏 UX 预览仍然困难；低保真虽有价值，参与者仍认为高保真更适合其设计阶段与沟通。核心是把「GenUI 如何被指定、如何遍历备选、如何理解保真度」讲成与模型无关的设计层问题。
 - 设计系统正在向「design tokens as code」演进：颜色、间距、字号都是可被程序读取和生成的变量。
+- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错。
 - 本仓库的 demo 本身（单文件 HTML）就是这个理念的自我实践：**界面是代码，代码是界面**。
 
 ## 6. 跨领域的四个共同信号

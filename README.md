@@ -27,6 +27,7 @@
 | **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 网格质检（水密/体积）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → Web Audio 离线合成 → 导出 WAV；步进网格与代码双向同步 | [demos/code2music](demos/code2music/) |
 | **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报 | [demos/code2svg](demos/code2svg/) |
+| **code2ui** | 代码 → 界面 | 声明式 UI DSL（卡片 / 行 / 统计 / 进度条 / 表单）经纯函数编译为语义化 HTML，预览即导出 | [demos/code2ui](demos/code2ui/) |
 
 每个 demo 都是一个 `index.html`：改代码 → 立即重渲染 → 导出产物。渲染是 `f(code, t)` 的纯函数，同样的输入永远得到同样的输出。
 
@@ -61,7 +62,8 @@ code-to-anything/
 │   ├── code2video/           # 代码 → 视频（Canvas + MediaRecorder）
 │   ├── code23d/              # 代码 → 3D/CAD（Three.js + STL 导出）
 │   ├── code2music/           # 代码 → 音频（Web Audio 离线渲染 + WAV）
-│   └── code2svg/             # 代码 → 矢量图（流场生成 SVG）
+│   ├── code2svg/             # 代码 → 矢量图（流场生成 SVG）
+│   └── code2ui/              # 代码 → 界面（声明式 UI DSL 编译为 HTML）
 ├── docs/
 │   ├── manifesto.md          # 宣言：为什么 code 是通用中间表示
 │   ├── landscape.md          # 前沿全景：code→video / 3D / SVG / music / UI
