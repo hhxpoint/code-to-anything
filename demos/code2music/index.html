@@ -134,6 +134,17 @@
   }
   .seq .cell:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
   .seq-info { font-size: 12px; color: var(--dim); margin-top: 10px; line-height: 1.55; }
+  .score {
+    margin: 0; padding: 10px 12px;
+    background: #0a0d15; border: 1px solid var(--line); border-radius: 8px;
+    color: #cdd7e8; overflow-x: auto;
+    font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12px; line-height: 1.65; white-space: pre;
+    max-height: 180px; overflow-y: auto;
+  }
+  .score-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .score-actions button { padding: 5px 12px; font-size: 12px; }
+  .stage { overflow-y: auto; }
   @media (max-width: 900px) {
     body { overflow: auto; }
     main { grid-template-columns: 1fr; }
@@ -174,6 +185,14 @@
       <div id="gridInfo" class="seq-info"></div>
     </div>
     <div class="card">
+      <h3>ABC 乐谱（先写谱，再发声 · 同一 pattern 的另一份可编辑文本产物）</h3>
+      <pre id="abc" class="score" aria-label="ABC 乐谱"></pre>
+      <div class="score-actions">
+        <button id="copyAbc" type="button">复制 ABC</button>
+        <button id="downloadAbc" type="button">下载 .abc</button>
+      </div>
+    </div>
+    <div class="card">
       <h3>输出</h3>
       <audio id="player" controls hidden></audio>
       <div id="status" class="status">尚未渲染。点击「渲染并播放」。</div>
@@ -203,6 +222,9 @@
   const renderBtn = document.getElementById('render');
   const gridEl = document.getElementById('grid');
   const gridInfoEl = document.getElementById('gridInfo');
+  const abcEl = document.getElementById('abc');
+  const copyAbcBtn = document.getElementById('copyAbc');
+  const downloadAbcBtn = document.getElementById('downloadAbc');
 
   let lastBlob = null;
 
@@ -493,8 +515,117 @@
     try { return parse(src); } catch { return null; }
   }
 
+  // ---------- ABC 乐谱（pattern → 可编辑文本乐谱） ----------
+  const ABC_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+
+  // ABC 八度约定：C..B = C4..B4，c..b = C5..B5；低八度加逗号，高八度加单引号
+  function abcPitch(degree, baseOctave) {
+    const li = degree % 7;
+    const oct = baseOctave + (li >= 2 ? 1 : 0) + Math.floor(degree / 7);
+    const letter = ABC_LETTERS[li];
+    if (oct === 4) return letter;
+    if (oct === 5) return letter.toLowerCase();
+    if (oct < 4) return letter + ','.repeat(4 - oct);
+    return letter.toLowerCase() + "'".repeat(oct - 5);
+  }
+
+  function abcVoiceLine(name, pat, totalSteps) {
+    const perc = PERC.has(name);
+    const baseOctave = name === 'bass' ? 1 : 3;
+    const tokens = [];
+    let rest = 0;
+    const flush = () => {
+      if (rest) { tokens.push(rest === 1 ? 'z' : 'z' + rest); rest = 0; }
+    };
+    for (let step = 0; step < totalSteps; step++) {
+      const ch = pat[step % pat.length];
+      const on = perc ? /[xXoO]/.test(ch) : /[0-9]/.test(ch);
+      if (!on) { rest++; }
+      else {
+        flush();
+        tokens.push(perc ? 'x' : abcPitch(+ch, baseOctave));
+      }
+      if ((step + 1) % 16 === 0) {
+        flush();
+        tokens.push('|');
+      }
+    }
+    flush();
+    if (tokens[tokens.length - 1] !== '|') tokens.push('|');
+    return tokens.join(' ');
+  }
+
+  function buildAbc(ast) {
+    const { cfg, voices } = ast;
+    const totalSteps = 16 * cfg.bars;
+    const order = VOICES.map((v) => v.name).filter((n) => voices[n]);
+    const extra = Object.keys(voices).filter((n) => !VOICES.some((v) => v.name === n));
+    const lines = [
+      'X:1',
+      'T:code2music · pattern',
+      'M:4/4',
+      'L:1/16',
+      `Q:1/4=${cfg.bpm}`,
+      'K:Am'
+    ];
+    for (const name of order.concat(extra)) {
+      lines.push(`V:${name}`);
+      lines.push(abcVoiceLine(name, voices[name], totalSteps));
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function renderAbc(ast) {
+    if (!ast) {
+      abcEl.textContent = '当前代码无法解析，ABC 乐谱暂不可用（修复左侧代码后自动恢复）。';
+      copyAbcBtn.disabled = true;
+      downloadAbcBtn.disabled = true;
+      return;
+    }
+    abcEl.textContent = buildAbc(ast);
+    copyAbcBtn.disabled = false;
+    downloadAbcBtn.disabled = false;
+  }
+
+  function currentAbc() {
+    const ast = safeParse(codeEl.value);
+    return ast ? buildAbc(ast) : null;
+  }
+
+  async function copyAbc() {
+    const abc = currentAbc();
+    if (!abc) return;
+    try {
+      await navigator.clipboard.writeText(abc);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = abc;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch { /* 忽略 */ }
+      ta.remove();
+    }
+    copyAbcBtn.textContent = '已复制 ✓';
+    setTimeout(() => { copyAbcBtn.textContent = '复制 ABC'; }, 1400);
+  }
+
+  function downloadAbc() {
+    const abc = currentAbc();
+    if (!abc) return;
+    const blob = new Blob([abc], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'code2music.abc';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
   function renderGrid(ast, focus) {
     gridEl.innerHTML = '';
+    renderAbc(ast);
     const corner = document.createElement('div');
     corner.className = 'head';
     corner.textContent = '步';
@@ -671,6 +802,8 @@ lead   7.9.....5...4...`
 
   renderBtn.addEventListener('click', renderAndPlay);
   dlBtn.addEventListener('click', downloadWav);
+  copyAbcBtn.addEventListener('click', copyAbc);
+  downloadAbcBtn.addEventListener('click', downloadAbc);
   presetEl.addEventListener('change', () => {
     codeEl.value = PRESETS[presetEl.value];
     renderAndPlay();

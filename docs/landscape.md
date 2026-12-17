@@ -30,6 +30,7 @@
 - **BenchCAD**（arXiv [2605.10865](https://arxiv.org/abs/2605.10865)，2026-05）：17,900 个**执行验证过**的 CadQuery 程序、106 个工业零件族（锥齿轮、压缩弹簧、麻花钻……）的统一基准。结论很清醒：前沿模型大多只能恢复粗略外形，难以生成忠实的参数化程序——常见失败是用「简单草图拉伸」替代扫描、放样、扭转拉伸等必要操作。
 - **Blender Python + BlenderMCP**：智能体通过 MCP 直接操控 Blender，场景即代码（bpy 脚本）。视频方向的 3D proxy 路线（Coda-DaVinci）与此同源。
 - **InCoder-32B**（2026-08）：面向工业代码（Verilog / CUDA / 固件 / CadQuery）的代码基础模型，在 CAD-Coder 与 KernelBench 上领先开源同行。
+- **DraftForge**（[arXiv 2612.23643](https://arxiv.org/abs/2612.23643)，2026-12-15；数据集 [HuggingFace](https://huggingface.co/datasets/dattasid/draftforge-cad-engineering-drawings)）：二维带尺寸工程图 → 可执行 CadQuery 代码的合成数据集——24,457 张多视图图纸（22,171 干净版 + 2,186 重绘「脏」版 + 100 附加图纸），覆盖 18,476 个零件、20 个机械零件族。关键设计：每个脚本都是**照着图纸写**的，脚本里的每个数值都是图纸上印出的数字或其表达式；同一零件可用多种正确标注方式，脚本随之不同，迫使模型真正读图而非背标注模板。
 
 **关键洞察（来自工业实践）**：扩散模型生成的三角网格在工程软件里「只能当摆设」——现有 CAD/CAM 生态完全建立在 B-Rep + NURBS 之上。**LLM 被训练成「写代码」比被训练成「生成几何」容易得多**，且代码出错可以逐步 debug，网格出错只能整体重来。这解释了为什么工程界的选择几乎无条件地是「生成代码」。参考：[Text-to-CAD 实测链路（CSDN, 2026-10）](https://blog.csdn.net/weixin_33158887/article/details/165037866)。
 
@@ -49,7 +50,8 @@
 - **Strudel**（[strudel.cc](https://strudel.cc)）：浏览器内 live coding，TidalCycles 的 JS 移植。pattern 即音乐：`s("bd*4, ~ sd, hh*8")`。
 - **TidalCycles**（Haskell）、**Sonic Pi**（Ruby DSL）：live coding 社区的两个经典方言。
 - **ABC notation / MIDI 生成**：LLM 直写乐谱文本的轻量路线。
-- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对。
+- **ACE Music v1 Flash**（[GitHub](https://github.com/ACE-Music/ACE-Music-V1-Flash)，2026-12 开源；[项目页](https://acemusic.ai/zh/acemusic-v1-flash/)）：可本地推理的开源音乐生成模型（基于 Qwen3.5 2B 改造的 looped transformer，单张消费级显卡实时流式生成整首歌，最长 10 分钟、48 kHz 立体声、30 种语言）。关键设计之一是 **Symbolic Chain-of-Thought**：先写出「规划 + ABC 记谱法乐谱」（旋律、和声、曲式），再照着谱子生成音频；乐谱是纯文本，用户或任何 LLM 都可以改谱（换调、移八度、保留旋律换风格），再交给模型生成。代码 Apache-2.0，权重另走社区许可。
+- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV，并可导出同一 pattern 的 **ABC 乐谱**。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对；「音频（验证产物）」与「可编辑乐谱文本（可改源）」并存。
 
 ## 5. code → UI
 
@@ -75,4 +77,4 @@
 
 ---
 
-*最后更新：2026-12-13 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-17 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
