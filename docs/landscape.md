@@ -20,6 +20,8 @@
   把 Code2Video 推到「代理引导」形态——智能体先编写 3D proxy 代码（可渲染的几何代理）来显式控制结构与动态，再引导最终视频生成；任务自适应地在「代理引导」与「代码直渲」之间选择。
 - **Video-Coder**（arXiv [2611.09894](https://arxiv.org/abs/2611.09894)，2026-11-06）：
   第一个用强化学习训练「写代码 → 执行 → 看渲染」视频生成智能体的工作，配套 Video-Coder-SFT-6k / RL-2k 数据集。
+- **GPT-6.3 Astra 的代码驱动视频/3D**（[澎湃报道转载](https://m.toutiao.com/article/7719533448309817896/)、[实测](https://ai-bot.cn/gpt-6-3-astra-review/)、[圆明园案例报道](https://m.163.com/dy/article/LE7GK37F053469LG.html)，2026-12-11 发布，12-15 前后出圈）：据多家媒体报道，这一代通用模型不直接输出像素，而是写代码调用 Blender / Three.js 渲染——游戏制作人冯骥的短片《差一点》由 GPT-6.3 Ultra 档位用时 53 分钟写代码操控 Blender 完成建模、打光、渲染与配乐合成；另有创作者用 24 小时、约 30 亿 Token 以代码搭景复原圆明园（属媒体转述与个人实测，OpenAI 官方发布页未在本次检索中核实）。
+- **Seed 2.2 Preview**（[IT时代网转载](https://view.inews.qq.com/k/20261214A0FDN600)、[ITBEAR](https://m.itbear.com.cn/html/2026-12/1627453.html)，2026-12-14）：字节豆包工作上线预览版模型，新增音频输入；官方称面向专业工作的智能体能力中，游戏开发、Code to Video 与 3D 建模进步显著（参数与跑分尚未公布）。
 
 **对论点的意义**：视频是「不可编辑像素」的极端案例。Code2Video 用一个 4 问过滤器全部通过的方式赢下它——代码源可编辑、渲染反馈可修复、Manim 渲染确定性、token 粒度对应元素级修改。**教学视频是这个范式的最佳试验田，因为「结构化知识」天然适合代码。**
 
@@ -31,6 +33,7 @@
 - **Blender Python + BlenderMCP**：智能体通过 MCP 直接操控 Blender，场景即代码（bpy 脚本）。视频方向的 3D proxy 路线（Coda-DaVinci）与此同源。
 - **InCoder-32B**（2026-08）：面向工业代码（Verilog / CUDA / 固件 / CadQuery）的代码基础模型，在 CAD-Coder 与 KernelBench 上领先开源同行。
 - **DraftForge**（[arXiv 2612.23643](https://arxiv.org/abs/2612.23643)，2026-12-15；数据集 [HuggingFace](https://huggingface.co/datasets/dattasid/draftforge-cad-engineering-drawings)）：二维带尺寸工程图 → 可执行 CadQuery 代码的合成数据集——24,457 张多视图图纸（22,171 干净版 + 2,186 重绘「脏」版 + 100 附加图纸），覆盖 18,476 个零件、20 个机械零件族。关键设计：每个脚本都是**照着图纸写**的，脚本里的每个数值都是图纸上印出的数字或其表达式；同一零件可用多种正确标注方式，脚本随之不同，迫使模型真正读图而非背标注模板。
+- **SenseNova 6.9 Flash**（[官方发布（转载）](https://m.sohu.com/a/1116246267_115865)、[ITBEAR](https://m.itbear.com.cn/html/2026-12/1631742.html)、[新浪科技（转载）](https://emcreative.eastmoney.com/app_fortune/article/index.html?artCode=20261215174401641117300)，2026-12-15/16）：商汤日日新模型，采用理解与生成统一架构；与 Blender 协同按描述构建三维场景，交付的是**可二次编辑的三维工程**而非静态画面，同时支持通过代码生成视频（Code2Video）；演示包括从空地逐层搭建建筑场景、以及户型平面图 → 可多视角查看的三维室内空间。
 
 **关键洞察（来自工业实践）**：扩散模型生成的三角网格在工程软件里「只能当摆设」——现有 CAD/CAM 生态完全建立在 B-Rep + NURBS 之上。**LLM 被训练成「写代码」比被训练成「生成几何」容易得多**，且代码出错可以逐步 debug，网格出错只能整体重来。这解释了为什么工程界的选择几乎无条件地是「生成代码」。参考：[Text-to-CAD 实测链路（CSDN, 2026-10）](https://blog.csdn.net/weixin_33158887/article/details/165037866)。
 
@@ -58,7 +61,7 @@
 - **Generative UI / Artifacts**（v0.dev、Claude Artifacts 等）：模型输出的是可运行的 React/HTML 组件代码，而非设计稿截图。
 - **Rethinking the UI of GenUI: A Tale of Two Designs**（arXiv [2606.13843](https://arxiv.org/abs/2606.13843)，v3 2026-11-04）：对 24 位产品与 UX 从业者的对照研究发现——结构化输入暴露了关键维度但抬高门槛；广度优先流程能呈现更多可能，但多屏 UX 预览仍然困难；低保真虽有价值，参与者仍认为高保真更适合其设计阶段与沟通。核心是把「GenUI 如何被指定、如何遍历备选、如何理解保真度」讲成与模型无关的设计层问题。
 - 设计系统正在向「design tokens as code」演进：颜色、间距、字号都是可被程序读取和生成的变量。
-- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错。
+- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错；同一份 spec 可导出为 JSON AST 并校验后还原为 DSL（往返保持编译结果逐字节一致）。
 - 本仓库的 demo 本身（单文件 HTML）就是这个理念的自我实践：**界面是代码，代码是界面**。
 
 ## 6. 跨领域的四个共同信号
@@ -77,4 +80,4 @@
 
 ---
 
-*最后更新：2026-12-17 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-18 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
