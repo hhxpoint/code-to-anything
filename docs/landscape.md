@@ -33,6 +33,8 @@
 - **Blender Python + BlenderMCP**：智能体通过 MCP 直接操控 Blender，场景即代码（bpy 脚本）。视频方向的 3D proxy 路线（Coda-DaVinci）与此同源。
 - **InCoder-32B**（2026-08）：面向工业代码（Verilog / CUDA / 固件 / CadQuery）的代码基础模型，在 CAD-Coder 与 KernelBench 上领先开源同行。
 - **DraftForge**（[arXiv 2612.23643](https://arxiv.org/abs/2612.23643)，2026-12-15；数据集 [HuggingFace](https://huggingface.co/datasets/dattasid/draftforge-cad-engineering-drawings)）：二维带尺寸工程图 → 可执行 CadQuery 代码的合成数据集——24,457 张多视图图纸（22,171 干净版 + 2,186 重绘「脏」版 + 100 附加图纸），覆盖 18,476 个零件、20 个机械零件族。关键设计：每个脚本都是**照着图纸写**的，脚本里的每个数值都是图纸上印出的数字或其表达式；同一零件可用多种正确标注方式，脚本随之不同，迫使模型真正读图而非背标注模板。
+- **DraftCAD-Bench**（[arXiv 2612.18046](https://arxiv.org/abs/2612.18046)，2026-12-11）：面向「多视图带尺寸工程图 → 参数化 CAD 程序」的基准——从 114,049 个授权工业源文件中筛出 9,512 组已验证三元组（图纸、专家编写的 [build123d](https://github.com/gumyr/build123d) 程序、参考 STEP 实体），所有参考程序均可执行。一个用例算「解出」须同时通过：程序能运行、导出合法几何、与参考实体的体积 IoU 超阈值；另设执行前的数值一致度 DimF1 与构造结构评分。执行仍是主要瓶颈：在通过代码级检查的 647 个首试 build123d 输出中，243 个（37.6%）无法执行；最多三次尝试下，18.0% 的图纸击败全部 10 个被测系统。
+- **3D Coding 综述**（[arXiv 2612.17181](https://arxiv.org/abs/2612.17181)，v1 2026-12-10 / v2 2026-12-14，115 页；[项目页](https://halley-lab.github.io/3d-coding)）：把「3D 编码」统一表述为用可执行程序表示空间与动态内容——分类覆盖草图、参数化 CAD、程序化几何、着色器、关节物理、交互场景、动画脚本与世界状态转移；梳理代码预训练、SFT、执行引导 RL、可微/符号搜索到多轮编码智能体与 Code World Model 的方法谱系；编目 50 个语料/数据集与 71 个基准，指出让分数难以比较的四个混杂因素（执行过滤、额外目标线索、共享程序模板、几何归一化），并提出「编辑后程序是否保持设计意图」的反事实协议。
 - **SenseNova 6.9 Flash**（[官方发布（转载）](https://m.sohu.com/a/1116246267_115865)、[ITBEAR](https://m.itbear.com.cn/html/2026-12/1631742.html)、[新浪科技（转载）](https://emcreative.eastmoney.com/app_fortune/article/index.html?artCode=20261215174401641117300)，2026-12-15/16）：商汤日日新模型，采用理解与生成统一架构；与 Blender 协同按描述构建三维场景，交付的是**可二次编辑的三维工程**而非静态画面，同时支持通过代码生成视频（Code2Video）；演示包括从空地逐层搭建建筑场景、以及户型平面图 → 可多视角查看的三维室内空间。
 
 **关键洞察（来自工业实践）**：扩散模型生成的三角网格在工程软件里「只能当摆设」——现有 CAD/CAM 生态完全建立在 B-Rep + NURBS 之上。**LLM 被训练成「写代码」比被训练成「生成几何」容易得多**，且代码出错可以逐步 debug，网格出错只能整体重来。这解释了为什么工程界的选择几乎无条件地是「生成代码」。参考：[Text-to-CAD 实测链路（CSDN, 2026-10）](https://blog.csdn.net/weixin_33158887/article/details/165037866)。
@@ -54,7 +56,8 @@
 - **TidalCycles**（Haskell）、**Sonic Pi**（Ruby DSL）：live coding 社区的两个经典方言。
 - **ABC notation / MIDI 生成**：LLM 直写乐谱文本的轻量路线。
 - **ACE Music v1 Flash**（[GitHub](https://github.com/ACE-Music/ACE-Music-V1-Flash)，2026-12 开源；[项目页](https://acemusic.ai/zh/acemusic-v1-flash/)）：可本地推理的开源音乐生成模型（基于 Qwen3.5 2B 改造的 looped transformer，单张消费级显卡实时流式生成整首歌，最长 10 分钟、48 kHz 立体声、30 种语言）。关键设计之一是 **Symbolic Chain-of-Thought**：先写出「规划 + ABC 记谱法乐谱」（旋律、和声、曲式），再照着谱子生成音频；乐谱是纯文本，用户或任何 LLM 都可以改谱（换调、移八度、保留旋律换风格），再交给模型生成。代码 Apache-2.0，权重另走社区许可。
-- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV，并可导出同一 pattern 的 **ABC 乐谱**。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对；「音频（验证产物）」与「可编辑乐谱文本（可改源）」并存。
+- **AudioGram**（[arXiv 2612.22854](https://arxiv.org/abs/2612.22854)，2026-12-14）：检验纯文本 LLM 能否「读写声音」的基准——618 个用例、12 项任务，覆盖语音、通用音频与音乐；在统一文本界面下，模型读频谱图并**写可执行程序合成声音**，推理时不额外训练、也不调用专用音频模型。对 23 个前沿模型的评测显示 GPT-6.3 Astra 在生成与理解两项均领先；存在领域不对称：多数模型语音合成好于语音转写，音乐则相反；专用渲染器提升音质但可能损害内容保真；高分辨率频谱图反而不如数值频谱图。评测由人工核验标注、专用音频评估器与评分量表组成，分别衡量感知质量与指令遵循。
+- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV，并可导出同一 pattern 的 **ABC 乐谱**，DSL 级 `transpose` 参数（-12..12 半音）同步作用于音频基频与 ABC 调号/音名拼写。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对；「音频（验证产物）」与「可编辑乐谱文本（可改源）」并存。
 
 ## 5. code → UI
 
@@ -80,4 +83,4 @@
 
 ---
 
-*最后更新：2026-12-18 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-19 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
