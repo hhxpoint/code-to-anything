@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { join, dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { runRegressions } from './regress.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -119,6 +120,13 @@ for (const page of pages) {
   const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   const htmlWithoutScripts = checkScripts(page, html, scriptRe);
   checkLinks(page, htmlWithoutScripts);
+}
+
+// 纯函数回归：从 demo 内联脚本的 // <pure> 块提取纯函数，校验确定性 / 往返 / 错误用例
+try {
+  runRegressions(check);
+} catch (e) {
+  check(false, 'regress', `回归测试无法执行：${e.message}`);
 }
 
 // HTTP 冒烟：与 GitHub Pages 的目录索引行为一致

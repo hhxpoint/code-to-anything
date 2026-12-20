@@ -169,6 +169,7 @@
   const presetEl = document.getElementById('preset');
 
   // ---------- 设计令牌 ----------
+  // <pure>
   const THEMES = {
     aurora: {
       bg: '#070a12', panel: '#101524', line: '#222b45',
@@ -584,6 +585,7 @@ ${body}
     for (const node of project.nodes) emit(node, 0);
     return lines.join('\n') + '\n';
   }
+  // </pure>
 
   // ---------- 交互 ----------
   let current = '';

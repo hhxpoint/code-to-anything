@@ -20,6 +20,8 @@
   把 Code2Video 推到「代理引导」形态——智能体先编写 3D proxy 代码（可渲染的几何代理）来显式控制结构与动态，再引导最终视频生成；任务自适应地在「代理引导」与「代码直渲」之间选择。
 - **Video-Coder**（arXiv [2611.09894](https://arxiv.org/abs/2611.09894)，2026-11-06）：
   第一个用强化学习训练「写代码 → 执行 → 看渲染」视频生成智能体的工作，配套 Video-Coder-SFT-6k / RL-2k 数据集。
+- **Program2Video**（[arXiv 2612.13678](https://arxiv.org/abs/2612.13678)，2026-12-08；[项目页](https://program2video.github.io/)）：
+  用自研 DSL 写紧凑的**视觉程序**控制视频生成。编译器从程序计算运动并栅格化为可预览、可编辑的控制视频，再交给视频扩散模型；身份、位置、运动、时序、堆叠顺序、镜头运动等异构控制被编译进同一套共享词汇。训练数据来自确定性执行的运动图形模板（可精确得到每个实体的几何与时序），用 LoRA 微调预训练视频 DiT。只用运动图形训练即可迁移到真实视频与编辑；在 Physics-IQ Verified 上把基座 Wan 2.2 提升 +12 分；代码与基准待录用后发布。
 - **GPT-6.3 Astra 的代码驱动视频/3D**（[澎湃报道转载](https://m.toutiao.com/article/7719533448309817896/)、[实测](https://ai-bot.cn/gpt-6-3-astra-review/)、[圆明园案例报道](https://m.163.com/dy/article/LE7GK37F053469LG.html)，2026-12-11 发布，12-15 前后出圈）：据多家媒体报道，这一代通用模型不直接输出像素，而是写代码调用 Blender / Three.js 渲染——游戏制作人冯骥的短片《差一点》由 GPT-6.3 Ultra 档位用时 53 分钟写代码操控 Blender 完成建模、打光、渲染与配乐合成；另有创作者用 24 小时、约 30 亿 Token 以代码搭景复原圆明园（属媒体转述与个人实测，OpenAI 官方发布页未在本次检索中核实）。
 - **Seed 2.2 Preview**（[IT时代网转载](https://view.inews.qq.com/k/20261214A0FDN600)、[ITBEAR](https://m.itbear.com.cn/html/2026-12/1627453.html)，2026-12-14）：字节豆包工作上线预览版模型，新增音频输入；官方称面向专业工作的智能体能力中，游戏开发、Code to Video 与 3D 建模进步显著（参数与跑分尚未公布）。
 
@@ -47,6 +49,7 @@
 - **Gemini 系列 / 通用 LLM 直写 SVG**：2025 年的「鹈鹕骑自行车」现象说明 LLM 已经具备对矢量结构的空间理解，产出是分层、可编辑的路径而非位图。
 - **ERNIE Unlimited SVG**（百度文心，2026-12-01，MIT）：基于 DeepSeek-OCR 的专用矢量模型，约 3B 参数 / MoE 每 token 激活约 0.5B；把 2048×2048 画布压成 1024 个视觉 token，可吐出 1 万+ token 的复杂 SVG。报道：[IT之家](https://stock.10jqka.com.cn/hks//20261201/c682405745.shtml)、[站长之家](https://m.chinaz.com/ainews/32638.shtml)。
 - **Qwen-SVG**（2026-12-11，[github.com/QwenLM/Qwen-SVG](https://github.com/QwenLM/Qwen-SVG)）：**以代码作为统一多模态表示**——输入参考图 + 文本指令，输出同时包含图像（矢量路径、贝塞尔曲线、渐变）、动画（CSS 关键帧）和音频（量化余弦系数 + JS 重建波形）的 SVG 代码。报道：[新浪科技转载](http://cj.sina.cn/articles/2194035935/m82c654df03301ivgz)。
+- **OmniSyntax**（[arXiv 2612.15424](https://arxiv.org/abs/2612.15424)，2026-12-09；[项目页](https://banyuanhao.github.io/OmniSyntax-Page/)）：免训练框架，把图像、视频、音频、3D 扫描与机器人场景统一表示成**可执行程序**。reconstructor 编码智能体编写并修订程序来重建输入，验证方式是**不给原素材、只运行程序**；solver 推理智能体可同时阅读多模态程序来回答问题或控制机器人。配套 OmniRead 覆盖 5 类多模态任务：不能接收音频输入的 GPT-6-Astra 在视频-音频问答子任务上达 62%，接近原生多模态模型 Gemini 4 Argon 的 64%；在 image-table、image-3D、image-robot-state 融合上分别比原始上下文高 3.0 / 4.0 / 16.7 分。
 
 **对论点的意义**：Qwen-SVG 是迄今最直接的证据——**一个文件、一种语言（SVG/HTML 生态）即可承载图、动、声三种模态**。当「视频」可以被降维成「可动画的矢量 + 脚本化音频」，code 的表示统一性就不再是哲学比喻，而是工程事实。
 
@@ -72,7 +75,7 @@
 1. **渲染反馈闭环成为标配**：Code2Video 的 Critic、CAD 代码模型的执行验证器、BenchCAD 的「执行验证数据集」——生成只是开始，**看结果、改代码**才是能力所在。
 2. **多智能体分工**：Planner / Coder / Critic（Code2Video），或 SFT + RL 两阶段（Video-Coder）。单次生成的「一次性代码」正在被流水线取代。
 3. **表示统一化**：Qwen-SVG 证明图 + 动 + 声可以收进同一份代码。未来「多模态模型」的输出可能就是一个 artifact 文件。
-4. **评测对象从「像不像」转向「对不对」**：TeachQuiz 测知识传递，BenchCAD 测几何合法性，MMMC 测教学完整性。这是只有程序产物才能提供的评测维度。
+4. **评测对象从「像不像」转向「对不对」**：TeachQuiz 测知识传递，BenchCAD 测几何合法性，MMMC 测教学完整性，OmniSyntax 用「只运行程序、不给原素材」来验证重建是否成立。这是只有程序产物才能提供的评测维度。
 
 ## 7. 待观察清单
 
@@ -83,4 +86,4 @@
 
 ---
 
-*最后更新：2026-12-19 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-20 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*

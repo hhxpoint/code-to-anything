@@ -235,6 +235,7 @@
   function hideErr() { errEl.hidden = true; errEl.textContent = ''; }
 
   // ---------- 解析 ----------
+  // <pure>
   const PERC = new Set(['kick', 'snare', 'hat']);
   const MELO = new Set(['bass', 'lead']);
 
@@ -267,8 +268,10 @@
     if (!Object.keys(voices).length) throw new Error('至少需要一个声部（kick / snare / hat / bass / lead）');
     return { cfg, voices };
   }
+  // </pure>
 
   // ---------- 合成 ----------
+  // <pure>
   function mulberry32(a) {
     return function () {
       a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -277,6 +280,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  // </pure>
 
   function makeNoise(ctx, seconds, rnd) {
     const buf = ctx.createBuffer(2, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
@@ -287,12 +291,14 @@
     return buf;
   }
 
+  // <pure>
   const SCALE = [0, 2, 3, 5, 7, 8, 10]; // 自然小调
   function degreeToSemi(ch) {
     if (/[xXoO]/.test(ch)) return 0;
     const d = +ch;
     return SCALE[d % 7] + 12 * Math.floor(d / 7);
   }
+  // </pure>
 
   function kick(ctx, dest, t, vel) {
     const o = ctx.createOscillator();
@@ -509,6 +515,7 @@
   }
 
   // ---------- 步进网格（pattern ⇄ 网格 双向同步） ----------
+  // <pure>
   const VOICES = [
     { name: 'kick', color: '#38bdf8' },
     { name: 'snare', color: '#f472b6' },
@@ -518,12 +525,14 @@
   ];
   const PERC_CYCLE = ['x', '.'];
   const MELO_CYCLE = ['.', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  // </pure>
 
   function safeParse(src) {
     try { return parse(src); } catch { return null; }
   }
 
   // ---------- ABC 乐谱（pattern → 可编辑文本乐谱） ----------
+  // <pure>
   // 自然小调拼写表，按主音音高类 0..11（C=0）索引；与 A 自然小调的调式骨架一致
   const MINOR_KEYS = [
     { name: 'Cm',  notes: ['C', 'D', 'Eb', 'F', 'G', 'Ab', 'Bb'] },
@@ -607,6 +616,7 @@
     }
     return lines.join('\n') + '\n';
   }
+  // </pure>
 
   function renderAbc(ast) {
     if (!ast) {
@@ -712,6 +722,7 @@
     }
   }
 
+  // <pure>
   function updateVoiceInSource(src, name, pattern) {
     const lines = src.split('\n');
     const re = new RegExp('^(\\s*' + name + ')(\\s+)([.xXoO0-9\\s\\-]+)$', 'i');
@@ -725,6 +736,7 @@
     const sep = src.endsWith('\n') ? '' : '\n';
     return src + sep + name.padEnd(6) + ' ' + pattern;
   }
+  // </pure>
 
   function cycleCell(name, step, dir) {
     const ast = safeParse(codeEl.value);

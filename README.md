@@ -45,7 +45,7 @@ python -m http.server 8000
 
 ## 验证
 
-零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18）：
+零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算与错误用例）：
 
 ```bash
 node tools/check.mjs
@@ -71,7 +71,8 @@ code-to-anything/
 │   ├── roadmap.md            # 路线图
 │   └── journal/              # 每日研究日志（YYYY-MM-DD.md）
 ├── tools/
-│   └── check.mjs             # 零依赖静态门禁（结构 / 语法 / 链接 / HTTP）
+│   ├── check.mjs             # 零依赖静态门禁（结构 / 语法 / 链接 / HTTP / 回归）
+│   └── regress.mjs           # 纯函数回归（提取 demo 的 <pure> 块在 Node 中断言）
 └── .github/workflows/        # Pages 部署 + 静态门禁 CI
 ```
 

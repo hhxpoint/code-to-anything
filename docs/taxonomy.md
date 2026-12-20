@@ -51,9 +51,11 @@
 | --- | --- | --- | --- | --- |
 | Code2Video | 视频 | Manim/Python | 云端 Python | 执行 + VLM Critic + TeachQuiz |
 | Coda-DaVinci | 视频 | 3D proxy 代码 + 渲染代码 | 云端 | 代理仿真 + 视频评估 |
+| Program2Video | 视频 | 视觉程序 DSL | 编译器 + 视频扩散模型 | 控制精度 + VLM 评审 |
 | CAD-Coder | CAD | CadQuery | 本地 Python | 执行（VSR） |
 | BenchCAD | CAD | CadQuery | 本地 Python | 执行验证的数据集本身 |
 | Qwen-SVG | 图+动+声 | SVG + CSS + JS | 浏览器 | 渲染（视觉比对） |
+| OmniSyntax | 图/视频/音频/3D/机器人 | 可执行程序（多模态统一） | 编码智能体 + 运行时 | 只运行程序的重建验证 |
 | StarVector | SVG | SVG | 本地推理 | 图像相似度指标 |
 | Strudel | 音乐 | pattern DSL | 浏览器 | 听觉（人类） |
 | **code2video（本仓库）** | 视频 | 逐帧函数（时间轴 DSL） | 浏览器 | 确定性渲染 + 肉眼核对 |
