@@ -3,6 +3,11 @@
 > 本文是持续更新的知识地图。每条目记录：代表工作、代码表示、运行时、验证回路、以及对「code as IR」论点的意义。
 > 更新规则：新增条目必须附可核查来源；被推翻的判断保留并标注，不静默删除。
 
+## 0. 统一视角：Coding2Anything 综述
+
+- **Coding2Anything: Code as an Interface for Generation**（[arXiv 2612.11844](https://arxiv.org/abs/2612.11844)，v1 2026-12-06 / v2 2026-12-10，Ke Wang 等 25 位作者）：把「编码智能体把代码生成扩展到软件开发之外」统一为一个生产范式——**代码是生成与控制的接口**：生成的代码规定领域工具执行哪些操作、以什么顺序、在什么条件下执行。综述覆盖七个领域：软件工程、Web 应用与软件操作、文档/设计/数据表达、音频与视频、CAD 与 3D 设计、游戏/具身/仿真、科研工作流与形式化推理；图 1 时间线收录 2021–2026 年 92 个条目（39 个系统/方法 + 53 个基准），另有 129 条基准登记册。全文围绕三个论断组织：① 代码能扩大智能体可完成的任务集合；② 可编辑程序能改善跨修订的表现（改动只影响相关依赖，仍有效的需求被保留）；③ 编码的收益取决于任务与执行系统（需在模型、工具、预算可控下比较接口差异）。评测目标拆成程序正确性、产物质量、交互成功、**编辑一致性**与长程完成五类，并明确区分「执行成功」与「任务完成」。
+  - 意义：本仓库「code 是通用中间产物」论点第一次被写成覆盖七域的系统综述与基准地图，且其核心问题——「用户改了参数之后，程序能否在保留既有约束的前提下修订结果」——正是本仓库 demo 的回归准则（改 `transpose`、改 `token`、改网格参数，其余输出不漂移）。七域也提示了本仓库尚未覆盖的模态：文档/数据、游戏/具身、科研工作流。
+
 ## 1. code → 视频
 
 代码生成视频有两条独立的历史脉络，最近在智能体框架处汇合：
@@ -67,7 +72,11 @@
 - **Generative UI / Artifacts**（v0.dev、Claude Artifacts 等）：模型输出的是可运行的 React/HTML 组件代码，而非设计稿截图。
 - **Rethinking the UI of GenUI: A Tale of Two Designs**（arXiv [2606.13843](https://arxiv.org/abs/2606.13843)，v3 2026-11-04）：对 24 位产品与 UX 从业者的对照研究发现——结构化输入暴露了关键维度但抬高门槛；广度优先流程能呈现更多可能，但多屏 UX 预览仍然困难；低保真虽有价值，参与者仍认为高保真更适合其设计阶段与沟通。核心是把「GenUI 如何被指定、如何遍历备选、如何理解保真度」讲成与模型无关的设计层问题。
 - 设计系统正在向「design tokens as code」演进：颜色、间距、字号都是可被程序读取和生成的变量。
-- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错；同一份 spec 可导出为 JSON AST 并校验后还原为 DSL（往返保持编译结果逐字节一致）。
+- **OpenUI**（[github.com/thesysdev/openui](https://github.com/thesysdev/openui)，MIT；2026-12 初登上 GitHub 趋势榜，[12-08 日榜报道](https://segmentfault.com/a/1190000048450084)）：Thesys 开源的「生成式 UI 开放标准」，核心是 **OpenUI Lang**——一门面向流式输出的紧凑组件语言：开发者用组件库（Zod 定义类型契约）自动生成系统提示词 → 模型流式输出 OpenUI Lang → 渲染器逐 token 解析并渲染成受组件库约束的实时界面。官方基准（`tiktoken` + GPT-5 编码器，七个 UI 场景自报数据）显示总 token 4800，对比 Vercel JSON-Render 的 10180（-52.8%）与 Thesys C1 JSON 的 9948（-51.7%），单场景最高为 contact-form 的 -67.1%。第一方运行时覆盖 React / Vue / Svelte / Angular / SwiftUI / Jetpack Compose，`@openuidev/channels` 可把同一输出编译为 Slack / Teams / Discord / Telegram / WhatsApp 的原生交互消息。
+  - 意义：把「生成 UI」从零散 JSON 约定推进到**有类型契约的紧凑语言 + 流式编译器**；「限定可用组件」本身就是安全与验证边界（模型写不出组件库之外的界面），与 code2ui 编译期拒绝未知组件的思路同源。注意 token 节省数字为项目自报基准。
+- **OpenAI Intelligent UI**（[How we built Intelligent UI in ChatGPT](https://openai.com/index/how-we-built-intelligent-ui/)，2026-12-18，Andrew Chen / Ethan Kay）：ChatGPT 新的回答系统让模型为每个回答生成专属界面。响应格式类似 MDX：Markdown 打底、JSX 语法拼装低层原语组件（如 `box` / `text`，替代 `div` / `span`）、JavaScript 写交互（沿用 React 风格的 state / binding / callback）；响应栈新增三层——服务端编译器随 token 到达把回复编译成 JS 程序（并预闭合未写完的标签）、客户端运行时执行程序与管理状态、平台原生渲染器绘制界面，模型代码在隔离沙箱中执行；需要 3D 库或 Web Audio 时，模型可内联写 HTML 作为「逃生舱」。官方称先试过内联 HTML（慢、耗 token、移动端 WebView 体验差）与预置答案卡片（问法稍变即失效），均被放弃。
+  - 意义：**代码即界面**在数十亿消息量级产品上的工程化落地，且直接印证两个判断：① 选用模型预训练里见过的语法（Markdown/JSX/JS）比自造 DSL 更省「教语法」成本——OpenUI Lang 走的是相反路线（自造紧凑 DSL 省 token）；② 表达能力与可控性的平衡点放在「原语粒度 + 组件默认值 + 沙箱执行」，而不是模板池。
+- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错；同一份 spec 可导出为 JSON AST 并校验后还原为 DSL（往返保持编译结果逐字节一致）；顶层 `token <name> <hex>` 可覆盖主题令牌（`bg` / `panel` / `line` / `ink` / `dim` / `accent` / `accent2`），只改指定变量而其余沿用主题，覆盖项随 JSON AST 一起往返。
 - 本仓库的 demo 本身（单文件 HTML）就是这个理念的自我实践：**界面是代码，代码是界面**。
 
 ## 6. 跨领域的四个共同信号
@@ -86,4 +95,4 @@
 
 ---
 
-*最后更新：2026-12-20 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-21 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*

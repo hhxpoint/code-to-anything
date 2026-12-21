@@ -55,13 +55,17 @@
 | CAD-Coder | CAD | CadQuery | 本地 Python | 执行（VSR） |
 | BenchCAD | CAD | CadQuery | 本地 Python | 执行验证的数据集本身 |
 | Qwen-SVG | 图+动+声 | SVG + CSS + JS | 浏览器 | 渲染（视觉比对） |
+| OpenUI | UI / 交互消息 | OpenUI Lang（组件库 + 类型契约） | 多前端运行时 + 聊天平台 | 组件白名单约束 + 流式渲染 |
+| OpenAI Intelligent UI | UI | 类 MDX：Markdown + JSX 原语 + JS | 服务端编译器 + 客户端沙箱 + 原生渲染器 | 沙箱隔离 + 流式可交互 |
 | OmniSyntax | 图/视频/音频/3D/机器人 | 可执行程序（多模态统一） | 编码智能体 + 运行时 | 只运行程序的重建验证 |
 | StarVector | SVG | SVG | 本地推理 | 图像相似度指标 |
 | Strudel | 音乐 | pattern DSL | 浏览器 | 听觉（人类） |
+| Coding2Anything（综述） | 七域（SE/Web/文档/音视频/CAD/具身/科研） | 可执行程序 / DSL / 声明式规格 | 领域工具 + 智能体执行环境 | 执行验证 + 编辑一致性 + 复用迁移 |
 | **code2video（本仓库）** | 视频 | 逐帧函数（时间轴 DSL） | 浏览器 | 确定性渲染 + 肉眼核对 |
 | **code23d（本仓库）** | CAD | 参数化 JS + Three.js | 浏览器 | 重建无错 + STL 导出 |
 | **code2music（本仓库）** | 音频 | 16 步 pattern DSL | 浏览器 | 离线确定性渲染（采样一致） |
 | **code2svg（本仓库）** | 矢量图 | 直接生成 SVG | 浏览器 | SVG 合法性 + 视觉核对 |
+| **code2ui（本仓库）** | UI | 声明式 UI DSL + 令牌覆盖 | 浏览器 | 编译期校验 + 零脚本 HTML 哈希回归 |
 
 ## 使用方式
 

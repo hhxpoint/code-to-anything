@@ -139,8 +139,8 @@ lead 4.6.7.9.7.6.4...`;
 function regressUi(check) {
   const W = 'regress/code2ui';
   const ui = loadPure('demos/code2ui/index.html', [
-    'THEMES', 'PRESETS', 'SPECS', 'CONTAINERS', 'tokenize', 'parse', 'esc', 'renderNode',
-    'compile', 'stripNode', 'toJsonProject', 'validateNode', 'fromJsonProject', 'quoteArg', 'serializeDsl'
+    'THEMES', 'TOKEN_KEYS', 'HEX_RE', 'PRESETS', 'SPECS', 'CONTAINERS', 'tokenize', 'parse', 'esc', 'renderNode',
+    'compile', 'stripNode', 'canonicalTokens', 'toJsonProject', 'validateNode', 'fromJsonProject', 'quoteArg', 'serializeDsl'
   ]);
 
   const GOLDEN = {
@@ -188,7 +188,13 @@ function regressUi(check) {
     ['button "x" danger', '第二个参数只能是 primary'],
     ['progress 120 "x"', '0–100'],
     ['card "a" { }', '{ 应位于行末'],
-    ['heading "unterminated', '字符串没有闭合']
+    ['heading "unterminated', '字符串没有闭合'],
+    ['theme aurora\ntoken accent', 'token 需要 2 个参数'],
+    ['theme aurora\ntoken nope #fff', '未知令牌 nope'],
+    ['theme aurora\ntoken accent red', '十六进制颜色'],
+    ['theme aurora\ntoken accent #12', '十六进制颜色'],
+    ['theme aurora\ntoken accent #fff;}', '十六进制颜色'],
+    ['card "a" {\ntoken accent #fff\n}', 'token 只能写在顶层']
   ];
   for (const [src, frag] of dslErrors) {
     check(throwsWith(() => ui.compile(src), frag), W, `DSL 应报错「${frag}」：${JSON.stringify(src)}`);
@@ -205,9 +211,67 @@ function regressUi(check) {
     [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'card', args: [], children: [{ type: 'nope', args: [] }] }] }), 'nodes[0].children[0]：未知组件 nope'],
     [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'text', args: ['a\nb'] }] }), 'nodes[0]：字符串不能包含换行'],
     [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'text', args: [1] }] }), 'nodes[0]：args 必须是字符串数组'],
-    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'button', args: ['x', 'danger'] }] }), 'nodes[0]：button 的第二个参数只能是 primary']
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'button', args: ['x', 'danger'] }] }), 'nodes[0]：button 的第二个参数只能是 primary'],
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', tokens: [], nodes: [] }), 'tokens 必须是对象'],
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', tokens: 'x', nodes: [] }), 'tokens 必须是对象'],
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', tokens: { nope: '#fff' }, nodes: [] }), 'tokens.nope：未知令牌 nope'],
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', tokens: { accent: 123 }, nodes: [] }), 'tokens.accent：需要'],
+    [JSON.stringify({ dsl: 'code2ui/v1', theme: 'mint', tokens: { accent: 'red' }, nodes: [] }), 'tokens.accent：需要']
   ];
   for (const [text, frag] of jsonErrors) {
     check(throwsWith(() => ui.fromJsonProject(text), frag), W, `JSON 导入应报错「${frag}」`);
   }
+
+  // 无 token 行时保持旧 JSON 形态与旧输出
+  const plainProj = ui.toJsonProject(ui.PRESETS.report);
+  check(
+    JSON.stringify(Object.keys(plainProj)) === JSON.stringify(['dsl', 'theme', 'nodes']) &&
+    JSON.stringify(ui.parse(ui.PRESETS.report).tokens) === '{}',
+    W, '无 token 行的 spec 不应产生 tokens 字段'
+  );
+
+  // token 覆盖：只覆盖指定令牌，其余沿用主题
+  const tinted = 'theme aurora\ntoken accent #ff0\ntoken bg #010203\ntoken accent2 #a78bfa80\nheading "令牌"\nprogress 50 "x"';
+  const tintedSpec = ui.parse(tinted);
+  check(
+    tintedSpec.tokens.accent === '#ff0' && tintedSpec.tokens.bg === '#010203' && tintedSpec.tokens.accent2 === '#a78bfa80',
+    W, 'token 覆盖解析错误'
+  );
+  const tintedHtml = ui.compile(tinted).html;
+  check(
+    tintedHtml.includes('--accent: #ff0;') && tintedHtml.includes('--bg: #010203;') &&
+    tintedHtml.includes('--accent2: #a78bfa80;') && tintedHtml.includes('--ink: #e8edf7;') &&
+    !tintedHtml.includes('#38bdf8'),
+    W, 'token 覆盖未正确写入 CSS 或污染了未覆盖令牌'
+  );
+  check(
+    ui.parse('theme mint\ntoken accent #111\ntoken accent #222').tokens.accent === '#222',
+    W, '后写的 token 应覆盖先写的'
+  );
+
+  // 含 token 的 JSON / DSL 往返
+  const tintedProj = ui.toJsonProject(tinted);
+  check(
+    JSON.stringify(Object.keys(tintedProj)) === JSON.stringify(['dsl', 'theme', 'tokens', 'nodes']) &&
+    tintedProj.tokens.accent === '#ff0',
+    W, '含 token 的 JSON 导出结构错误'
+  );
+  const tintedDsl = ui.serializeDsl(ui.fromJsonProject(JSON.stringify(tintedProj)));
+  check(
+    tintedDsl.startsWith('theme aurora\ntoken bg #010203\ntoken accent #ff0\ntoken accent2 #a78bfa80\n'),
+    W, 'token 序列化顺序或格式错误'
+  );
+  check(
+    JSON.stringify(ui.toJsonProject(tintedDsl)) === JSON.stringify(tintedProj) && ui.compile(tintedDsl).html === tintedHtml,
+    W, '含 token 的 JSON 往返不一致'
+  );
+
+  // 旧版 JSON（无 tokens 字段）仍可导入，序列化不产生 token 行
+  const legacy = ui.fromJsonProject(JSON.stringify({
+    dsl: 'code2ui/v1', theme: 'mint', nodes: [{ type: 'text', args: ['hi'] }]
+  }));
+  check(
+    JSON.stringify(legacy.tokens) === '{}' && !ui.serializeDsl(legacy).split('\n').some((l) => l.startsWith('token ')),
+    W, '旧版 JSON（无 tokens）兼容性被破坏'
+  );
 }
