@@ -44,7 +44,8 @@ function regressMusic(check) {
   const W = 'regress/code2music';
   const music = loadPure('demos/code2music/index.html', [
     'PERC', 'MELO', 'SCALE', 'VOICES', 'parse', 'degreeToSemi', 'mulberry32',
-    'minorKey', 'abcPitch', 'abcVoiceLine', 'buildAbc', 'updateVoiceInSource', 'TONIC_MIDI'
+    'minorKey', 'abcPitch', 'abcVoiceLine', 'buildAbc', 'updateVoiceInSource', 'TONIC_MIDI',
+    'PROJECT_DSL', 'canonicalVoices', 'toJsonProject', 'fromJsonProject', 'serializeProject'
   ]);
 
   const FIXTURE = `# test
@@ -134,6 +135,60 @@ lead 4.6.7.9.7.6.4...`;
     app.includes('hat    x.x.') && music.parse(app).voices.hat === 'x.x.',
     W, 'updateVoiceInSource 追加缺失声部失败'
   );
+
+  // 工程 JSON ⇄ DSL 往返
+  const projSrc = FIXTURE.replace('bars 2', 'bars 2\ntranspose -3');
+  const proj = music.toJsonProject(projSrc);
+  check(
+    JSON.stringify(Object.keys(proj)) === JSON.stringify(['dsl', 'bpm', 'bars', 'transpose', 'voices']) &&
+    proj.dsl === 'code2music/v1' && proj.bpm === 112 && proj.bars === 2 && proj.transpose === -3 &&
+    JSON.stringify(Object.keys(proj.voices)) === JSON.stringify(['kick', 'snare', 'hat', 'bass', 'lead']),
+    W, '工程 JSON 导出结构或声部顺序错误'
+  );
+  check(
+    sha256(JSON.stringify(proj)) === '018f347049a8d3ebfdf302e288eba4ec8b2c1ba116bce761c10819e661104225',
+    W, '工程 JSON 确定性哈希偏离基准'
+  );
+  const projDsl = music.serializeProject(music.fromJsonProject(JSON.stringify(proj)));
+  check(
+    projDsl.startsWith('bpm 112\nbars 2\ntranspose -3\n\nkick   x...x...x...x...\nsnare  ....x.......x...\n'),
+    W, '工程 JSON → DSL 序列化格式错误'
+  );
+  check(
+    JSON.stringify(music.toJsonProject(projDsl)) === JSON.stringify(proj) &&
+    music.buildAbc(music.parse(projDsl)) === music.buildAbc(music.parse(projSrc)),
+    W, '工程 JSON 往返不一致或 ABC 输出漂移'
+  );
+  const noTrProj = music.fromJsonProject(JSON.stringify({
+    dsl: 'code2music/v1', bpm: 90, bars: 1, voices: { lead: '4...' }
+  }));
+  check(
+    noTrProj.cfg.transpose === 0 && !music.serializeProject(noTrProj).includes('transpose'),
+    W, '省略 transpose 的工程 JSON 应默认为 0 且序列化不产生 transpose 行'
+  );
+
+  const projErrors = [
+    ['not json', 'JSON 解析失败'],
+    ['[]', 'JSON 顶层必须是对象'],
+    ['{}', '"dsl": "code2music/v1"'],
+    [JSON.stringify({ dsl: 'code2ui/v1', bpm: 112, bars: 4, voices: { kick: 'x...' } }), '"dsl": "code2music/v1"'],
+    [JSON.stringify({ dsl: 'code2music/v1', bars: 4, voices: { kick: 'x...' } }), 'bpm 需要 40–220'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 999, bars: 4, voices: { kick: 'x...' } }), 'bpm 需要 40–220'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: '112', bars: 4, voices: { kick: 'x...' } }), 'bpm 需要 40–220'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 0, voices: { kick: 'x...' } }), 'bars 需要 1–16'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, transpose: 13, voices: { kick: 'x...' } }), 'transpose 需要 -12–12'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, transpose: 'x', voices: { kick: 'x...' } }), 'transpose 需要 -12–12'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4 }), 'voices 必须是对象'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: [] }), 'voices 必须是对象'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: {} }), '至少需要一个声部'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { guitar: 'x...' } }), '未知声部 guitar'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 'x. z' } }), 'voices.kick'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: '' } }), 'voices.kick'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 7 } }), 'voices.kick']
+  ];
+  for (const [text, frag] of projErrors) {
+    check(throwsWith(() => music.fromJsonProject(text), frag), W, `工程 JSON 导入应报错「${frag}」`);
+  }
 }
 
 function regressUi(check) {

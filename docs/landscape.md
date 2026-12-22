@@ -27,6 +27,7 @@
   第一个用强化学习训练「写代码 → 执行 → 看渲染」视频生成智能体的工作，配套 Video-Coder-SFT-6k / RL-2k 数据集。
 - **Program2Video**（[arXiv 2612.13678](https://arxiv.org/abs/2612.13678)，2026-12-08；[项目页](https://program2video.github.io/)）：
   用自研 DSL 写紧凑的**视觉程序**控制视频生成。编译器从程序计算运动并栅格化为可预览、可编辑的控制视频，再交给视频扩散模型；身份、位置、运动、时序、堆叠顺序、镜头运动等异构控制被编译进同一套共享词汇。训练数据来自确定性执行的运动图形模板（可精确得到每个实体的几何与时序），用 LoRA 微调预训练视频 DiT。只用运动图形训练即可迁移到真实视频与编辑；在 Physics-IQ Verified 上把基座 Wan 2.2 提升 +12 分；代码与基准待录用后发布。
+- **FrontierCutBench**（[arXiv 2612.29424](https://arxiv.org/abs/2612.29424)，2026-12-17；[项目页](https://lab.einsia.ai/frontiercutbench)）：端到端视频制作智能体基准——225 个真实任务、9 个类别，覆盖真实素材的后期剪辑与前沿 Code2Video / 程序化创作，要求交付可编辑工程。任务按真值可判定性分三层：L1 确定性任务按精确目标程序化评分，L2 参考引导任务（参考检查 + 独立缺陷扣分），L3 开放任务用证据锚定的评分量表对齐人工判断。评测 13 个智能体，无一综合达到 60/100；Manus 2.0 总分第一，GPT-6.3-astra 与 Gemini 4 Neon 紧随，分别擅长创意叙事剪辑、精确修复与 Code2Video 合成、跨层均衡执行。对绝大多数被测智能体，**程序化视频创作稳定优于真实素材后期与长程剪辑**，细粒度时空精度与持续叙事控制是主要瓶颈。
 - **GPT-6.3 Astra 的代码驱动视频/3D**（[澎湃报道转载](https://m.toutiao.com/article/7719533448309817896/)、[实测](https://ai-bot.cn/gpt-6-3-astra-review/)、[圆明园案例报道](https://m.163.com/dy/article/LE7GK37F053469LG.html)，2026-12-11 发布，12-15 前后出圈）：据多家媒体报道，这一代通用模型不直接输出像素，而是写代码调用 Blender / Three.js 渲染——游戏制作人冯骥的短片《差一点》由 GPT-6.3 Ultra 档位用时 53 分钟写代码操控 Blender 完成建模、打光、渲染与配乐合成；另有创作者用 24 小时、约 30 亿 Token 以代码搭景复原圆明园（属媒体转述与个人实测，OpenAI 官方发布页未在本次检索中核实）。
 - **Seed 2.2 Preview**（[IT时代网转载](https://view.inews.qq.com/k/20261214A0FDN600)、[ITBEAR](https://m.itbear.com.cn/html/2026-12/1627453.html)，2026-12-14）：字节豆包工作上线预览版模型，新增音频输入；官方称面向专业工作的智能体能力中，游戏开发、Code to Video 与 3D 建模进步显著（参数与跑分尚未公布）。
 
@@ -55,6 +56,7 @@
 - **ERNIE Unlimited SVG**（百度文心，2026-12-01，MIT）：基于 DeepSeek-OCR 的专用矢量模型，约 3B 参数 / MoE 每 token 激活约 0.5B；把 2048×2048 画布压成 1024 个视觉 token，可吐出 1 万+ token 的复杂 SVG。报道：[IT之家](https://stock.10jqka.com.cn/hks//20261201/c682405745.shtml)、[站长之家](https://m.chinaz.com/ainews/32638.shtml)。
 - **Qwen-SVG**（2026-12-11，[github.com/QwenLM/Qwen-SVG](https://github.com/QwenLM/Qwen-SVG)）：**以代码作为统一多模态表示**——输入参考图 + 文本指令，输出同时包含图像（矢量路径、贝塞尔曲线、渐变）、动画（CSS 关键帧）和音频（量化余弦系数 + JS 重建波形）的 SVG 代码。报道：[新浪科技转载](http://cj.sina.cn/articles/2194035935/m82c654df03301ivgz)。
 - **OmniSyntax**（[arXiv 2612.15424](https://arxiv.org/abs/2612.15424)，2026-12-09；[项目页](https://banyuanhao.github.io/OmniSyntax-Page/)）：免训练框架，把图像、视频、音频、3D 扫描与机器人场景统一表示成**可执行程序**。reconstructor 编码智能体编写并修订程序来重建输入，验证方式是**不给原素材、只运行程序**；solver 推理智能体可同时阅读多模态程序来回答问题或控制机器人。配套 OmniRead 覆盖 5 类多模态任务：不能接收音频输入的 GPT-6-Astra 在视频-音频问答子任务上达 62%，接近原生多模态模型 Gemini 4 Argon 的 64%；在 image-table、image-3D、image-robot-state 融合上分别比原始上下文高 3.0 / 4.0 / 16.7 分。
+- **Image to Code to Image（CEVR）**（[arXiv 2612.27210](https://arxiv.org/abs/2612.27210)，2026-12-16；[代码](https://github.com/Jiacheng8/CEVR)）：提出「代码即可执行视觉表示」（code as an executable visual representation）——编码智能体根据真实照片的文字描述，用结构化场景构建 + 物理渲染 + 迭代修订（每轮看渲染、最多 6 轮）生成图像，不使用任何生成式图像模型或外部图片素材。论文认为代码生成图像与照片写实之间的差距很大程度是 **harness 差距**，提出含「物理世界 / 摄影相机 / 批判之眼」三要素的摄影 agentic harness（场景套件 + 相机曝光式后期 + 独立 VLM judge 只给代码级修改建议）；在 4 个前沿编码智能体 × 10 个 ImageNet-1K 场景类（12,790 张真实照片）上，相比 Canvas2D harness，KD-DINOv2 降低 41–61%、CMMD 降低 4–17%，但写实差距仍然存在。
 
 **对论点的意义**：Qwen-SVG 是迄今最直接的证据——**一个文件、一种语言（SVG/HTML 生态）即可承载图、动、声三种模态**。当「视频」可以被降维成「可动画的矢量 + 脚本化音频」，code 的表示统一性就不再是哲学比喻，而是工程事实。
 
@@ -65,7 +67,8 @@
 - **ABC notation / MIDI 生成**：LLM 直写乐谱文本的轻量路线。
 - **ACE Music v1 Flash**（[GitHub](https://github.com/ACE-Music/ACE-Music-V1-Flash)，2026-12 开源；[项目页](https://acemusic.ai/zh/acemusic-v1-flash/)）：可本地推理的开源音乐生成模型（基于 Qwen3.5 2B 改造的 looped transformer，单张消费级显卡实时流式生成整首歌，最长 10 分钟、48 kHz 立体声、30 种语言）。关键设计之一是 **Symbolic Chain-of-Thought**：先写出「规划 + ABC 记谱法乐谱」（旋律、和声、曲式），再照着谱子生成音频；乐谱是纯文本，用户或任何 LLM 都可以改谱（换调、移八度、保留旋律换风格），再交给模型生成。代码 Apache-2.0，权重另走社区许可。
 - **AudioGram**（[arXiv 2612.22854](https://arxiv.org/abs/2612.22854)，2026-12-14）：检验纯文本 LLM 能否「读写声音」的基准——618 个用例、12 项任务，覆盖语音、通用音频与音乐；在统一文本界面下，模型读频谱图并**写可执行程序合成声音**，推理时不额外训练、也不调用专用音频模型。对 23 个前沿模型的评测显示 GPT-6.3 Astra 在生成与理解两项均领先；存在领域不对称：多数模型语音合成好于语音转写，音乐则相反；专用渲染器提升音质但可能损害内容保真；高分辨率频谱图反而不如数值频谱图。评测由人工核验标注、专用音频评估器与评分量表组成，分别衡量感知质量与指令遵循。
-- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV，并可导出同一 pattern 的 **ABC 乐谱**，DSL 级 `transpose` 参数（-12..12 半音）同步作用于音频基频与 ABC 调号/音名拼写。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对；「音频（验证产物）」与「可编辑乐谱文本（可改源）」并存。
+- **ARRANGE**（[arXiv 2611.29283](https://arxiv.org/abs/2611.29283)，v1 2026-11-22 / v3 2026-12-12；[代码](https://github.com/henryinharvard/arrange)、[项目页](https://henryinharvard.github.io/arrange/)）：把「给已有钢琴录音加一条人声」组织成一系列 agent skills + 可读中间产物 + 作曲者确认点：Score Canvas 让音符、音节、发音决策成为可检查可编辑的对象；LLM 把自然语言、键盘弹奏与人声参考翻译成**局部编辑（typed edits）**，由确定性脚本校验并应用后再交给开源音频模型渲染。在 16 个修订请求 × 3 次采样 × 5 个 LLM 的基准中，局部编辑的精确变更正确率为 0.83–0.98，而未按 ARRANGE 指令的整体重写仅 0.33–0.69。作者定位为「用可检查的中间表示保留音乐决策」的交互架构，而非新的歌声模型。
+- 本仓库的 **code2music**：16 步 pattern DSL → Web Audio `OfflineAudioContext` 确定性合成 → WAV，并可导出同一 pattern 的 **ABC 乐谱**，DSL 级 `transpose` 参数（-12..12 半音）同步作用于音频基频与 ABC 调号/音名拼写；工程可导出/导入为 JSON（`bpm` / `bars` / `transpose` / `voices`）并校验往返。选择离线渲染而非实时调度的原因是 **确定性**——同样的 pattern 永远得到同样的采样点，可直接哈希比对；「音频（验证产物）」与「可编辑乐谱文本（可改源）」并存。
 
 ## 5. code → UI
 
@@ -95,4 +98,4 @@
 
 ---
 
-*最后更新：2026-12-21 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-22 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*

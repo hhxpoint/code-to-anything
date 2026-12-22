@@ -163,13 +163,16 @@
     </select>
     <button id="render" class="primary">▶ 渲染并播放</button>
     <button id="download" disabled>下载 WAV</button>
+    <button id="json-export" title="把当前 pattern 导出为工程 JSON（bpm / bars / transpose / voices）">导出 JSON</button>
+    <button id="json-import" title="从工程 JSON 校验后还原为 DSL 并重新渲染">导入 JSON</button>
+    <input id="json-file" type="file" accept=".json,application/json" hidden>
   </div>
 </header>
 
 <main>
   <section class="editor">
     <div class="hint">
-      <code>bpm</code> / <code>bars</code> / <code>transpose</code>（可选，-12..12 半音，作用于 bass 与 lead）为参数；声部行 = 声部名 + 16 步 pattern。<code>x</code> 敲击，数字 0–9 为音阶级数，<code>.</code> 休止。pattern 按 16 步循环。
+      <code>bpm</code> / <code>bars</code> / <code>transpose</code>（可选，-12..12 半音，作用于 bass 与 lead）为参数；声部行 = 声部名 + 16 步 pattern。<code>x</code> 敲击，数字 0–9 为音阶级数，<code>.</code> 休止。pattern 按 16 步循环。<code>导出 JSON</code> 得到同一份工程的 JSON，<code>导入 JSON</code> 校验后还原为 DSL（注释不保留）。
     </div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
@@ -225,6 +228,7 @@
   const abcEl = document.getElementById('abc');
   const copyAbcBtn = document.getElementById('copyAbc');
   const downloadAbcBtn = document.getElementById('downloadAbc');
+  const jsonFile = document.getElementById('json-file');
 
   let lastBlob = null;
 
@@ -738,6 +742,87 @@
   }
   // </pure>
 
+  // ---------- 工程 ⇄ JSON ----------
+  // <pure>
+  const PROJECT_DSL = 'code2music/v1';
+
+  function canonicalVoices(voices) {
+    const out = {};
+    for (const v of VOICES) {
+      if (voices && voices[v.name] !== undefined) out[v.name] = voices[v.name];
+    }
+    return out;
+  }
+
+  function toJsonProject(src) {
+    const ast = parse(src);
+    return {
+      dsl: PROJECT_DSL,
+      bpm: ast.cfg.bpm,
+      bars: ast.cfg.bars,
+      transpose: ast.cfg.transpose,
+      voices: canonicalVoices(ast.voices)
+    };
+  }
+
+  function fromJsonProject(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      throw new Error(`JSON 解析失败：${e.message}`);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('JSON 顶层必须是对象');
+    }
+    if (data.dsl !== PROJECT_DSL) {
+      throw new Error(`JSON 需要 "dsl": "${PROJECT_DSL}"`);
+    }
+    if (!Number.isInteger(data.bpm) || data.bpm < 40 || data.bpm > 220) {
+      throw new Error('bpm 需要 40–220 之间的整数');
+    }
+    if (!Number.isInteger(data.bars) || data.bars < 1 || data.bars > 16) {
+      throw new Error('bars 需要 1–16 之间的整数');
+    }
+    const transpose = data.transpose === undefined ? 0 : data.transpose;
+    if (!Number.isInteger(transpose) || transpose < -12 || transpose > 12) {
+      throw new Error('transpose 需要 -12–12 之间的整数');
+    }
+    if (!data.voices || typeof data.voices !== 'object' || Array.isArray(data.voices)) {
+      throw new Error('voices 必须是对象');
+    }
+    const voices = {};
+    for (const name of Object.keys(data.voices)) {
+      if (!PERC.has(name) && !MELO.has(name)) {
+        throw new Error(`voices.${name}：未知声部 ${name}（可用 kick / snare / hat / bass / lead）`);
+      }
+      const pat = data.voices[name];
+      if (typeof pat !== 'string' || !/^[.xXoO0-9]+$/.test(pat)) {
+        throw new Error(`voices.${name}：pattern 只能包含 x . 与数字 0–9，且不能为空`);
+      }
+      voices[name] = pat;
+    }
+    if (!Object.keys(voices).length) {
+      throw new Error('voices 至少需要一个声部');
+    }
+    return {
+      cfg: { bpm: data.bpm, bars: data.bars, transpose },
+      voices: canonicalVoices(voices)
+    };
+  }
+
+  function serializeProject(project) {
+    const { cfg, voices } = project;
+    const lines = [`bpm ${cfg.bpm}`, `bars ${cfg.bars}`];
+    if (cfg.transpose) lines.push(`transpose ${cfg.transpose}`);
+    lines.push('');
+    for (const v of VOICES) {
+      if (voices[v.name] !== undefined) lines.push(`${v.name.padEnd(6)} ${voices[v.name]}`);
+    }
+    return lines.join('\n') + '\n';
+  }
+  // </pure>
+
   function cycleCell(name, step, dir) {
     const ast = safeParse(codeEl.value);
     if (!ast) {
@@ -853,6 +938,41 @@ lead   7.9.....5...4...`
   dlBtn.addEventListener('click', downloadWav);
   copyAbcBtn.addEventListener('click', copyAbc);
   downloadAbcBtn.addEventListener('click', downloadAbc);
+
+  document.getElementById('json-export').addEventListener('click', () => {
+    let project;
+    try {
+      project = toJsonProject(codeEl.value);
+    } catch (e) {
+      showErr(e);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(project, null, 2) + '\n'], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `code2music-${presetEl.value}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  });
+
+  document.getElementById('json-import').addEventListener('click', () => {
+    jsonFile.value = '';
+    jsonFile.click();
+  });
+
+  jsonFile.addEventListener('change', async () => {
+    const file = jsonFile.files && jsonFile.files[0];
+    if (!file) return;
+    try {
+      const project = fromJsonProject(await file.text());
+      hideErr();
+      codeEl.value = serializeProject(project);
+      await renderAndPlay();
+    } catch (e) {
+      showErr(e);
+    }
+  });
   presetEl.addEventListener('change', () => {
     codeEl.value = PRESETS[presetEl.value];
     renderAndPlay();
