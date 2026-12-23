@@ -57,6 +57,9 @@
 - **Qwen-SVG**（2026-12-11，[github.com/QwenLM/Qwen-SVG](https://github.com/QwenLM/Qwen-SVG)）：**以代码作为统一多模态表示**——输入参考图 + 文本指令，输出同时包含图像（矢量路径、贝塞尔曲线、渐变）、动画（CSS 关键帧）和音频（量化余弦系数 + JS 重建波形）的 SVG 代码。报道：[新浪科技转载](http://cj.sina.cn/articles/2194035935/m82c654df03301ivgz)。
 - **OmniSyntax**（[arXiv 2612.15424](https://arxiv.org/abs/2612.15424)，2026-12-09；[项目页](https://banyuanhao.github.io/OmniSyntax-Page/)）：免训练框架，把图像、视频、音频、3D 扫描与机器人场景统一表示成**可执行程序**。reconstructor 编码智能体编写并修订程序来重建输入，验证方式是**不给原素材、只运行程序**；solver 推理智能体可同时阅读多模态程序来回答问题或控制机器人。配套 OmniRead 覆盖 5 类多模态任务：不能接收音频输入的 GPT-6-Astra 在视频-音频问答子任务上达 62%，接近原生多模态模型 Gemini 4 Argon 的 64%；在 image-table、image-3D、image-robot-state 融合上分别比原始上下文高 3.0 / 4.0 / 16.7 分。
 - **Image to Code to Image（CEVR）**（[arXiv 2612.27210](https://arxiv.org/abs/2612.27210)，2026-12-16；[代码](https://github.com/Jiacheng8/CEVR)）：提出「代码即可执行视觉表示」（code as an executable visual representation）——编码智能体根据真实照片的文字描述，用结构化场景构建 + 物理渲染 + 迭代修订（每轮看渲染、最多 6 轮）生成图像，不使用任何生成式图像模型或外部图片素材。论文认为代码生成图像与照片写实之间的差距很大程度是 **harness 差距**，提出含「物理世界 / 摄影相机 / 批判之眼」三要素的摄影 agentic harness（场景套件 + 相机曝光式后期 + 独立 VLM judge 只给代码级修改建议）；在 4 个前沿编码智能体 × 10 个 ImageNet-1K 场景类（12,790 张真实照片）上，相比 Canvas2D harness，KD-DINOv2 降低 41–61%、CMMD 降低 4–17%，但写实差距仍然存在。
+- **VS-Code Bench**（[arXiv 2612.34255](https://arxiv.org/abs/2612.34255)，2026-12-21；[代码](https://github.com/Zed-deZ/VS-Code-Bench)、[数据集](https://huggingface.co/datasets/galaxyKr/VS-Code-Bench)）：把编码智能体当作通用视觉解题者评测。1,373 个实例——523 个图像生成 / 编辑、500 个视频生成 / 编辑、350 个覆盖七项像素级视觉任务的样例；用源自任务的评测标准把多模态编码智能体与开源视觉生成模型、专用视觉模型放进同一框架比较。结论两面：编码智能体在结构化任务上表现出色、还能跨主体迁移风格，GPT-6.3 Astra + Codex 在七项像素级任务中五项胜过专用模型（去噪领先依赖一次精确重建）；视觉生成模型仍在部分外观与运动指标上领先，精度与写实之间仍有差距。
+- **LedgerSVG**（[arXiv 2612.18432](https://arxiv.org/abs/2612.18432)，2026-12-11）：面向「广覆盖 SVG 生成与有状态编辑」的需求账本评测——168 个源设计、6 个家族、600 个测试任务、2,840 条原子目标，覆盖含自输出连续编辑在内的五个任务格。评分要求提交满足全部当前目标且此前已满足的每条要求仍成立；教师裁判蒸馏成 4B 学生用于低成本评测。20 个方法中，最强前沿模型也大量失败，≤31B 开源模型明显落后，连续编辑轨迹极少每步通过，自我修订常破坏已验收草稿；该学生模型作 RL 奖励在 Qwen3.8-27B 上获小幅提升。代码 / 数据 / 学生裁判待录用后发布。
+- **结构视觉程序综合综述**（[arXiv 2612.27804](https://arxiv.org/abs/2612.27804)，2026-12-17，TVCG 录用）：把 SVG 等矢量格式的生成视为结构化视觉程序综合，沿任务、生成机制、反馈回路、应用领域四轴综述生成、重建、编辑与动画的方法族、数据集与基准；讨论现有指标能检测与不能检测的内容，并把反复失败模式整理成最低报告标准；开放问题：长上下文 SVG 建模、科学图表生成、可编辑性评测与动画。
 
 **对论点的意义**：Qwen-SVG 是迄今最直接的证据——**一个文件、一种语言（SVG/HTML 生态）即可承载图、动、声三种模态**。当「视频」可以被降维成「可动画的矢量 + 脚本化音频」，code 的表示统一性就不再是哲学比喻，而是工程事实。
 
@@ -79,7 +82,7 @@
   - 意义：把「生成 UI」从零散 JSON 约定推进到**有类型契约的紧凑语言 + 流式编译器**；「限定可用组件」本身就是安全与验证边界（模型写不出组件库之外的界面），与 code2ui 编译期拒绝未知组件的思路同源。注意 token 节省数字为项目自报基准。
 - **OpenAI Intelligent UI**（[How we built Intelligent UI in ChatGPT](https://openai.com/index/how-we-built-intelligent-ui/)，2026-12-18，Andrew Chen / Ethan Kay）：ChatGPT 新的回答系统让模型为每个回答生成专属界面。响应格式类似 MDX：Markdown 打底、JSX 语法拼装低层原语组件（如 `box` / `text`，替代 `div` / `span`）、JavaScript 写交互（沿用 React 风格的 state / binding / callback）；响应栈新增三层——服务端编译器随 token 到达把回复编译成 JS 程序（并预闭合未写完的标签）、客户端运行时执行程序与管理状态、平台原生渲染器绘制界面，模型代码在隔离沙箱中执行；需要 3D 库或 Web Audio 时，模型可内联写 HTML 作为「逃生舱」。官方称先试过内联 HTML（慢、耗 token、移动端 WebView 体验差）与预置答案卡片（问法稍变即失效），均被放弃。
   - 意义：**代码即界面**在数十亿消息量级产品上的工程化落地，且直接印证两个判断：① 选用模型预训练里见过的语法（Markdown/JSX/JS）比自造 DSL 更省「教语法」成本——OpenUI Lang 走的是相反路线（自造紧凑 DSL 省 token）；② 表达能力与可控性的平衡点放在「原语粒度 + 组件默认值 + 沙箱执行」，而不是模板池。
-- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错；同一份 spec 可导出为 JSON AST 并校验后还原为 DSL（往返保持编译结果逐字节一致）；顶层 `token <name> <hex>` 可覆盖主题令牌（`bg` / `panel` / `line` / `ink` / `dim` / `accent` / `accent2`），只改指定变量而其余沿用主题，覆盖项随 JSON AST 一起往返。
+- 本仓库的 **code2ui** demo：声明式 UI DSL（`theme` 令牌 + `card` / `row` 容器 + 统计 / 进度 / 表单等叶子组件）经纯函数 `compile(spec)` 生成无脚本的语义化 HTML，预览与导出共享同一份编译结果；编译期对未知组件、参数个数、数值范围直接报错；同一份 spec 可导出为 JSON AST 并校验后还原为 DSL（往返保持编译结果逐字节一致）；顶层 `token <name> <hex>` 可覆盖主题令牌（`bg` / `panel` / `line` / `ink` / `dim` / `accent` / `accent2`），只改指定变量而其余沿用主题，覆盖项随 JSON AST 一起往返；`buildPrompt()` 从组件表 / 主题 / 令牌 / 预设生成可复制的「组件库提示词」（LLM 可直接照着写 DSL）。
 - 本仓库的 demo 本身（单文件 HTML）就是这个理念的自我实践：**界面是代码，代码是界面**。
 
 ## 6. 跨领域的四个共同信号
@@ -98,4 +101,4 @@
 
 ---
 
-*最后更新：2026-12-22 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*
+*最后更新：2026-12-23 · 由每日自动化任务维护，历史版本见 [journal/](journal/)*

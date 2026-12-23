@@ -195,7 +195,8 @@ function regressUi(check) {
   const W = 'regress/code2ui';
   const ui = loadPure('demos/code2ui/index.html', [
     'THEMES', 'TOKEN_KEYS', 'HEX_RE', 'PRESETS', 'SPECS', 'CONTAINERS', 'tokenize', 'parse', 'esc', 'renderNode',
-    'compile', 'stripNode', 'canonicalTokens', 'toJsonProject', 'validateNode', 'fromJsonProject', 'quoteArg', 'serializeDsl'
+    'compile', 'stripNode', 'canonicalTokens', 'toJsonProject', 'validateNode', 'fromJsonProject', 'quoteArg', 'serializeDsl',
+    'LEAF_DOC', 'buildPrompt'
   ]);
 
   const GOLDEN = {
@@ -328,5 +329,29 @@ function regressUi(check) {
   check(
     JSON.stringify(legacy.tokens) === '{}' && !ui.serializeDsl(legacy).split('\n').some((l) => l.startsWith('token ')),
     W, '旧版 JSON（无 tokens）兼容性被破坏'
+  );
+
+  // 组件库提示词：确定性、覆盖全部主题 / 令牌 / 组件 / 容器，参数个数与 SPECS 一致
+  const prompt = ui.buildPrompt();
+  check(
+    prompt === ui.buildPrompt() &&
+    sha256(prompt) === '91808a646bf112b792d20412fe179ec9fb45184507f623087a4640d80840444e',
+    W, '组件库提示词确定性哈希偏离基准'
+  );
+  check(
+    Object.keys(ui.THEMES).every((t) => prompt.includes(t)) &&
+    ui.TOKEN_KEYS.every((k) => prompt.includes(k)) &&
+    Object.keys(ui.SPECS).every((k) => prompt.includes(`- ${k}（`) && prompt.includes(ui.LEAF_DOC[k])) &&
+    ui.CONTAINERS.every((k) => prompt.includes(`- ${k} `)),
+    W, '组件库提示词未覆盖全部主题 / 令牌 / 组件 / 容器'
+  );
+  check(
+    prompt.includes('- progress（2 个参数）') && prompt.includes('- bullets（1–16 个参数）') &&
+    prompt.includes('- divider（0 个参数）') && prompt.includes('- button（1–2 个参数）'),
+    W, '组件库提示词的参数个数说明与 SPECS 不一致'
+  );
+  check(
+    prompt.includes('## 示例\n' + ui.PRESETS.report.trimEnd()) && !/<script\b/i.test(ui.compile(ui.PRESETS.report).html),
+    W, '组件库提示词示例缺失或示例不可编译'
   );
 }

@@ -130,6 +130,7 @@
     <button id="download">下载 HTML</button>
     <button id="json-export" title="把当前 spec 导出为 JSON（同样的 AST，可再次导入）">导出 JSON</button>
     <button id="json-import" title="从 JSON 还原 DSL 并重新编译">导入 JSON</button>
+    <button id="prompt-copy" title="复制一份可直接喂给 LLM 的 code2ui DSL 规格说明">复制提示词</button>
     <input id="json-file" type="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -143,7 +144,8 @@
       叶子：<code>heading</code> <code>subtitle</code> <code>text</code> <code>stat</code> <code>progress</code>
       <code>badge</code> <code>button</code> <code>input</code> <code>bullets</code> <code>divider</code>。
       字符串用双引号，<code>//</code> 为注释。预览就是导出 HTML 的渲染结果；
-      <code>导出 JSON</code> 得到同一棵 AST（含令牌覆盖），<code>导入 JSON</code> 会校验后还原为 DSL（注释不保留）。
+      <code>导出 JSON</code> 得到同一棵 AST（含令牌覆盖），<code>导入 JSON</code> 会校验后还原为 DSL（注释不保留）；
+      <code>复制提示词</code> 从组件表与主题自动生成可直接喂给 LLM 的 DSL 规格说明。
     </div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
@@ -633,6 +635,46 @@ ${body}
     for (const node of project.nodes) emit(node, 0);
     return lines.join('\n') + '\n';
   }
+
+  // ---------- 组件库提示词 ----------
+  const LEAF_DOC = {
+    heading: '页面主标题',
+    subtitle: '副标题',
+    text: '正文段落',
+    stat: '统计数字，参数：「标签」「数值」',
+    progress: '进度条，参数：「0–100 的数值」「标签」',
+    badge: '徽标文本',
+    button: '按钮，可选第 2 个参数 primary',
+    input: '输入框，参数：「标签」「占位符」',
+    bullets: '列表，每条一个字符串参数',
+    divider: '分隔线，无参数'
+  };
+
+  function buildPrompt() {
+    const count = (s) => (s.min === s.max ? `${s.min}` : `${s.min}–${s.max}`);
+    const lines = [
+      '你是 code2ui 的界面规格编写助手。请只输出 code2ui DSL 文本，不要输出解释或 Markdown 代码块。',
+      '',
+      '## 语法',
+      '- 每行一条指令；// 开头为注释；字符串用双引号，内部双引号写作 \\"，反斜杠写作 \\\\。',
+      `- 顶层先写 theme <名称>，可选：${Object.keys(THEMES).join(' / ')}。`,
+      `- 顶层可选若干 token <令牌名> <十六进制颜色> 覆盖主题令牌；可用令牌：${TOKEN_KEYS.join(' / ')}；颜色须为 #RGB / #RGBA / #RRGGBB / #RRGGBBAA。`,
+      '- 容器块以 { 结尾且 { 必须位于行末，} 单独成行：',
+      '  - card "标题" { ... }（0–1 个参数，标题可省略）',
+      '  - row { ... }（无参数，子项横向排列）',
+      '- 叶子组件（每行一条，参数个数固定）：'
+    ];
+    for (const type of Object.keys(SPECS)) {
+      lines.push(`  - ${type}（${count(SPECS[type])} 个参数）：${LEAF_DOC[type]}`);
+    }
+    lines.push(
+      '- 不可使用上述之外的组件；未知组件、缺参数 / 多参数、未知令牌、非法颜色、非顶层 theme / token 都会编译失败。',
+      '',
+      '## 示例',
+      PRESETS.report.trimEnd()
+    );
+    return lines.join('\n') + '\n';
+  }
   // </pure>
 
   // ---------- 交互 ----------
@@ -725,6 +767,14 @@ ${body}
     try {
       await navigator.clipboard.writeText(current);
       sourceEl.scrollTop = 0;
+    } catch (e) {
+      showError('复制失败（需要 https 或 localhost 环境）');
+    }
+  });
+
+  document.getElementById('prompt-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(buildPrompt());
     } catch (e) {
       showError('复制失败（需要 https 或 localhost 环境）');
     }

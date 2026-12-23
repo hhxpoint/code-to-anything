@@ -57,6 +57,9 @@
 | BenchCAD | CAD | CadQuery | 本地 Python | 执行验证的数据集本身 |
 | Qwen-SVG | 图+动+声 | SVG + CSS + JS | 浏览器 | 渲染（视觉比对） |
 | CEVR | 图像/场景 | 场景构建 + 渲染代码 | 编码智能体 + Blender/Canvas harness | 渲染反馈 + VLM 评审 + 分布指标 |
+| VS-Code Bench | 图像/视频/像素任务 | 可执行视觉程序（SVG/Pillow/Blender） | 编码智能体 + 视觉生成模型同框评测 | 任务源派生指标 + 对比专用模型 |
+| LedgerSVG | SVG（含编辑） | SVG 代码 + 需求账本 | 多模态模型 + 蒸馏 4B 裁判 | 账本式全量目标保持（当前目标 + 历史已达标项） |
+| 结构视觉程序综合综述（TVCG） | SVG/矢量图 | 结构化视觉程序 | 综述：生成/重建/编辑/动画 | 指标能力盘点 + 最低报告标准 |
 | OpenUI | UI / 交互消息 | OpenUI Lang（组件库 + 类型契约） | 多前端运行时 + 聊天平台 | 组件白名单约束 + 流式渲染 |
 | OpenAI Intelligent UI | UI | 类 MDX：Markdown + JSX 原语 + JS | 服务端编译器 + 客户端沙箱 + 原生渲染器 | 沙箱隔离 + 流式可交互 |
 | OmniSyntax | 图/视频/音频/3D/机器人 | 可执行程序（多模态统一） | 编码智能体 + 运行时 | 只运行程序的重建验证 |
@@ -68,7 +71,7 @@
 | **code23d（本仓库）** | CAD | 参数化 JS + Three.js | 浏览器 | 重建无错 + STL 导出 |
 | **code2music（本仓库）** | 音频 | 16 步 pattern DSL + 工程 JSON | 浏览器 | 离线确定性渲染（采样一致）+ JSON 往返 |
 | **code2svg（本仓库）** | 矢量图 | 直接生成 SVG | 浏览器 | SVG 合法性 + 视觉核对 |
-| **code2ui（本仓库）** | UI | 声明式 UI DSL + 令牌覆盖 | 浏览器 | 编译期校验 + 零脚本 HTML 哈希回归 |
+| **code2ui（本仓库）** | UI | 声明式 UI DSL + 令牌覆盖 + 组件库提示词 | 浏览器 | 编译期校验 + 零脚本 HTML 哈希回归 |
 
 ## 使用方式
 

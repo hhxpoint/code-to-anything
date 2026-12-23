@@ -48,7 +48,7 @@ const EXPECTED = {
   'demos/code23d/index.html': ['id="canvasHost"', 'id="code"', 'id="preset"', 'id="build"', 'id="stl"', 'importmap'],
   'demos/code2music/index.html': ['id="code"', 'id="preset"', 'id="render"', 'id="download"', 'id="wave"', 'id="grid"', 'id="abc"', 'id="json-export"', 'id="json-import"'],
   'demos/code2svg/index.html': ['id="seed"', 'id="palette"', 'id="art"', 'id="download"'],
-  'demos/code2ui/index.html': ['id="code"', 'id="preset"', 'id="run"', 'id="preview"', 'id="source"', 'id="download"', 'id="err"', 'id="json-export"', 'id="json-import"']
+  'demos/code2ui/index.html': ['id="code"', 'id="preset"', 'id="run"', 'id="preview"', 'id="source"', 'id="download"', 'id="err"', 'id="json-export"', 'id="json-import"', 'id="prompt-copy"']
 };
 
 const tmp = mkdtempSync(join(tmpdir(), 'cta-check-'));
