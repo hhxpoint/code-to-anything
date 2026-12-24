@@ -172,7 +172,7 @@
 <main>
   <section class="editor">
     <div class="hint">
-      <code>bpm</code> / <code>bars</code> / <code>transpose</code>（可选，-12..12 半音，作用于 bass 与 lead）为参数；声部行 = 声部名 + 16 步 pattern。<code>x</code> 敲击，数字 0–9 为音阶级数，<code>.</code> 休止。pattern 按 16 步循环。<code>导出 JSON</code> 得到同一份工程的 JSON，<code>导入 JSON</code> 校验后还原为 DSL（注释不保留）。
+      <code>bpm</code> / <code>bars</code> / <code>transpose</code>（可选，-12..12 半音，作用于 bass 与 lead）为参数；声部行 = 声部名 + 16 步 pattern。<code>x</code> 敲击，数字 0–9 为音阶级数，<code>.</code> 休止。pattern 按 16 步循环。<code>导出 JSON</code> 得到同一份工程的 JSON，<code>导入 JSON</code> 校验后还原为 DSL（注释不保留）；导入失败时给出单行中文报错，pattern 里的非法字符会指明第几个字符。
     </div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
@@ -234,7 +234,7 @@
 
   function showErr(e) {
     errEl.hidden = false;
-    errEl.textContent = (e && e.stack) ? e.stack : String(e);
+    errEl.textContent = (e && e.message) ? e.message : String(e);
   }
   function hideErr() { errEl.hidden = true; errEl.textContent = ''; }
 
@@ -797,8 +797,15 @@
         throw new Error(`voices.${name}：未知声部 ${name}（可用 kick / snare / hat / bass / lead）`);
       }
       const pat = data.voices[name];
-      if (typeof pat !== 'string' || !/^[.xXoO0-9]+$/.test(pat)) {
-        throw new Error(`voices.${name}：pattern 只能包含 x . 与数字 0–9，且不能为空`);
+      if (typeof pat !== 'string') {
+        throw new Error(`voices.${name}：pattern 必须是字符串`);
+      }
+      if (!pat.length) {
+        throw new Error(`voices.${name}：pattern 不能为空（至少 1 个字符，可用 x . 与数字 0–9）`);
+      }
+      const bad = pat.search(/[^.xXoO0-9]/);
+      if (bad !== -1) {
+        throw new Error(`voices.${name}：第 ${bad + 1} 个字符 ${JSON.stringify(pat[bad])} 非法（只允许 x . 与数字 0–9，pattern 共 ${pat.length} 个字符）`);
       }
       voices[name] = pat;
     }

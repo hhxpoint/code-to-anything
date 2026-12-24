@@ -182,13 +182,30 @@ lead 4.6.7.9.7.6.4...`;
     [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: [] }), 'voices 必须是对象'],
     [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: {} }), '至少需要一个声部'],
     [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { guitar: 'x...' } }), '未知声部 guitar'],
-    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 'x. z' } }), 'voices.kick'],
-    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: '' } }), 'voices.kick'],
-    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 7 } }), 'voices.kick']
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 'x. z' } }), 'voices.kick：第 3 个字符 " " 非法'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: '' } }), 'voices.kick：pattern 不能为空'],
+    [JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices: { kick: 7 } }), 'voices.kick：pattern 必须是字符串']
   ];
   for (const [text, frag] of projErrors) {
     check(throwsWith(() => music.fromJsonProject(text), frag), W, `工程 JSON 导入应报错「${frag}」`);
   }
+
+  // 导入报错的定位提示：单行消息 + 非法字符指明第几个字符（1 起始、不可见字符转义）
+  const locateErr = (text) => { try { music.fromJsonProject(text); return ''; } catch (e) { return e.message; } };
+  const mkProject = (voices) => JSON.stringify({ dsl: 'code2music/v1', bpm: 112, bars: 4, voices });
+  const posMsg = locateErr(mkProject({ kick: 'x..x...z' }));
+  check(
+    posMsg === 'voices.kick：第 8 个字符 "z" 非法（只允许 x . 与数字 0–9，pattern 共 8 个字符）',
+    W, `非法字符未定位到具体位置：${JSON.stringify(posMsg)}`
+  );
+  const newlineMsg = locateErr(mkProject({ hat: 'x\nx' }));
+  check(
+    newlineMsg.startsWith('voices.hat：第 2 个字符 "\\n" 非法') && !newlineMsg.includes('\n'),
+    W, `不可见字符的定位消息错误：${JSON.stringify(newlineMsg)}`
+  );
+  const allMessages = projErrors.map(([text]) => locateErr(text));
+  check(allMessages.every((m) => m.length > 0 && !m.includes('\n')), W, '工程 JSON 导入报错应全部为非空单行消息');
+  check(locateErr(mkProject({ lead: 'xXoO.09' })) === '', W, '合法 pattern（xXoO 与数字 0–9）不应被误拒');
 }
 
 function regressUi(check) {
