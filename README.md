@@ -24,7 +24,7 @@
 | Demo | 方向 | 一句话 | 入口 |
 | --- | --- | --- | --- |
 | **code2video** | 代码 → 视频 | 时间轴函数 DSL 逐帧渲染 Canvas 动画，可导出 WebM | [demos/code2video](demos/code2video/) |
-| **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 网格质检（水密/体积）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
+| **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 确定性质检（水密 / 体积 / 表面积 / 重心 / PLA 质量估算）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → 离线合成 WAV；步进网格与代码双向同步；`transpose` 移调同步反映到音频与 ABC 乐谱；工程可与 JSON 往返 | [demos/code2music](demos/code2music/) |
 | **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报 | [demos/code2svg](demos/code2svg/) |
 | **code2ui** | 代码 → 界面 | 声明式 UI DSL（卡片 / 行 / 统计 / 进度条 / 表单）经纯函数编译为语义化 HTML，`token` 覆盖主题令牌，预览即导出；DSL ⇄ JSON AST 往返；`buildPrompt()` 生成可喂给 LLM 的组件库提示词 | [demos/code2ui](demos/code2ui/) |

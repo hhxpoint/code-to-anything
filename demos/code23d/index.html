@@ -142,7 +142,7 @@
 
 <main>
   <section class="panel">
-    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做机器质检：三角面 / 包围盒 / 体积 / 水密性。</div>
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算与重心（按 1 单位 = 1 mm）。</div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
     <div class="toolbar">
@@ -279,21 +279,29 @@ function fmtVol(v) {
   return v.toFixed(0);
 }
 
-// 体积用散度定理逐三角形累加；水密性要求每条边恰好被 2 个三角形共享。
-// 顶点按坐标焊接：索引几何的接缝、挤出几何的重复顶点都视为同一点。
-function analyzeGeometry(g) {
-  const pos = g.attributes.position;
-  if (!pos) return null;
-  const idx = g.index;
-  const tris = Math.floor((idx ? idx.count : pos.count) / 3);
+function fmtMass(g) {
+  if (!isFinite(g)) return '—';
+  if (g >= 100) return g.toFixed(0) + ' g';
+  if (g >= 1) return g.toFixed(1) + ' g';
+  return g.toFixed(2) + ' g';
+}
+
+// <pure>
+// 确定性几何 / 物理质检：散度定理逐三角形累加有向体积与一阶矩（四面体分解 → 重心），
+// 表面积 = Σ |(b-a)×(c-a)| / 2；水密性要求每条边恰好被 2 个三角形共享（顶点按坐标焊接）。
+const PLA_DENSITY_G_CM3 = 1.24; // 实心 PLA，坐标按 1 单位 = 1 mm 解释
+
+function analyzeSolid(pos, idx) {
+  const count = idx ? idx.length : pos.length / 3;
+  const tris = Math.floor(count / 3);
   if (!tris) return null;
 
-  let vol = 0, open = 0, nonManifold = 0;
+  let vol = 0, area = 0, mx = 0, my = 0, mz = 0, open = 0, nonManifold = 0;
   const edges = new Map();
   const weld = new Map();
   const checkEdges = tris <= 200000;
   const weldId = (i) => {
-    const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+    const k = Math.round(pos[i * 3] * 1e4) + ',' + Math.round(pos[i * 3 + 1] * 1e4) + ',' + Math.round(pos[i * 3 + 2] * 1e4);
     let id = weld.get(k);
     if (id === undefined) { id = weld.size; weld.set(k, id); }
     return id;
@@ -304,13 +312,21 @@ function analyzeGeometry(g) {
   };
 
   for (let t = 0; t < tris; t++) {
-    const ia = idx ? idx.getX(t * 3) : t * 3;
-    const ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
-    const ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
-    const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
-    const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
-    const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
-    vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+    const ia = idx ? idx[t * 3] : t * 3;
+    const ib = idx ? idx[t * 3 + 1] : t * 3 + 1;
+    const ic = idx ? idx[t * 3 + 2] : t * 3 + 2;
+    const ax = pos[ia * 3], ay = pos[ia * 3 + 1], az = pos[ia * 3 + 2];
+    const bx = pos[ib * 3], by = pos[ib * 3 + 1], bz = pos[ib * 3 + 2];
+    const cx = pos[ic * 3], cy = pos[ic * 3 + 1], cz = pos[ic * 3 + 2];
+    const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+    vol += det / 6;
+    mx += det * (ax + bx + cx);
+    my += det * (ay + by + cy);
+    mz += det * (az + bz + cz);
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    area += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
     if (!checkEdges) continue;
     const a = weldId(ia), b = weldId(ib), c = weldId(ic);
     addEdge(a, b); addEdge(b, c); addEdge(c, a);
@@ -322,45 +338,69 @@ function analyzeGeometry(g) {
       else if (n > 2) nonManifold++;
     }
   }
-  return { tris, verts: checkEdges ? weld.size : pos.count, vol: Math.abs(vol), open, nonManifold, checked: checkEdges };
+  const volume = Math.abs(vol);
+  const centroid = volume > 1e-9
+    ? [mx / (24 * vol), my / (24 * vol), mz / (24 * vol)]
+    : null;
+  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, checked: checkEdges };
 }
+
+function mergeSolids(list) {
+  let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, checked = true, mx = 0, my = 0, mz = 0;
+  for (const a of list) {
+    if (!a) continue;
+    tris += a.tris; verts += a.verts; vol += a.vol; area += a.area;
+    open += a.open; nonManifold += a.nonManifold;
+    checked = checked && a.checked;
+    if (a.centroid) { mx += a.centroid[0] * a.vol; my += a.centroid[1] * a.vol; mz += a.centroid[2] * a.vol; }
+  }
+  const centroid = vol > 1e-9 ? [mx / vol, my / vol, mz / vol] : null;
+  return { tris, verts, vol, area, centroid, open, nonManifold, checked };
+}
+
+function massGrams(volumeMm3, density = PLA_DENSITY_G_CM3) {
+  return (volumeMm3 / 1000) * density;
+}
+// </pure>
 
 function updateStats() {
   const seen = new Set();
-  let tris = 0, verts = 0, vol = 0, open = 0, nonManifold = 0, checked = true, meshes = 0;
+  const list = [];
+  let meshes = 0;
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const g = o.geometry;
     if (seen.has(g)) return;
     seen.add(g);
     meshes++;
-    const a = analyzeGeometry(g);
-    if (!a) return;
-    tris += a.tris;
-    verts += a.verts;
-    vol += a.vol;
-    open += a.open;
-    nonManifold += a.nonManifold;
-    checked = checked && a.checked;
+    const pos = g.attributes && g.attributes.position;
+    const a = pos ? analyzeSolid(pos.array, g.index ? g.index.array : null) : null;
+    if (a) list.push(a);
   });
   if (!meshes) { statsEl.textContent = '—'; return; }
+  const agg = mergeSolids(list);
+  if (!agg.tris) { statsEl.textContent = '—'; return; }
 
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   const parts = [
-    '三角面 ' + Math.round(tris).toLocaleString(),
-    '顶点 ' + verts.toLocaleString(),
+    '三角面 ' + Math.round(agg.tris).toLocaleString(),
+    '顶点 ' + agg.verts.toLocaleString(),
     '包围盒 ' + [size.x, size.y, size.z].map((v) => v.toFixed(0)).join('×')
   ];
-  if (!checked) parts.push('水密性：网格过大未检查');
-  else if (open === 0) {
-    const tag = nonManifold === 0 ? '水密 ✓' : '闭合 ✓ · 重合边 ' + nonManifold;
-    parts.push(tag + ' · 体积 ' + fmtVol(vol));
+  if (!agg.checked) parts.push('水密性：网格过大未检查');
+  else if (agg.open === 0) {
+    const tag = agg.nonManifold === 0 ? '水密 ✓' : '闭合 ✓ · 重合边 ' + agg.nonManifold;
+    parts.push(tag + ' · 体积 ' + fmtVol(agg.vol) + ' mm³ · 表面积 ' + fmtVol(agg.area) + ' mm²');
+    if (agg.vol > 0) {
+      parts.push('≈ ' + fmtMass(massGrams(agg.vol)) + ' PLA（实心）');
+      if (agg.centroid) parts.push('重心 (' + agg.centroid.map((v) => v.toFixed(1)).join(', ') + ')');
+    }
   } else {
-    parts.push('非水密 · 开放边 ' + open + (nonManifold ? ' · 非流形边 ' + nonManifold : '') + '（壳体）');
+    parts.push('非水密 · 开放边 ' + agg.open + (agg.nonManifold ? ' · 非流形边 ' + agg.nonManifold : '') + '（壳体）· 表面积 ' + fmtVol(agg.area) + ' mm²');
   }
 
   statsEl.textContent = parts.join(' · ');
-  statsEl.title = '网格质检：体积用散度定理逐三角形累加；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。开放边 > 0 表示曲面未封口；重合边 > 0 表示有重复面，切片器通常可处理。单位：任意。';
+  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
 }
 
 function showErr(e) {

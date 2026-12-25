@@ -38,6 +38,7 @@ function abcToMidi(tok) {
 export function runRegressions(check) {
   regressMusic(check);
   regressUi(check);
+  regress3d(check);
 }
 
 function regressMusic(check) {
@@ -370,5 +371,119 @@ function regressUi(check) {
   check(
     prompt.includes('## 示例\n' + ui.PRESETS.report.trimEnd()) && !/<script\b/i.test(ui.compile(ui.PRESETS.report).html),
     W, '组件库提示词示例缺失或示例不可编译'
+  );
+}
+
+function regress3d(check) {
+  const W = 'regress/code23d';
+  const d3 = loadPure('demos/code23d/index.html', ['PLA_DENSITY_G_CM3', 'analyzeSolid', 'mergeSolids', 'massGrams']);
+
+  const box = (x0, y0, z0, x1, y1, z1) => {
+    const pos = Float32Array.from([
+      x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0,
+      x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1
+    ]);
+    const idx = Uint16Array.from([
+      0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7,
+      0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2,
+      0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5
+    ]);
+    return { pos, idx };
+  };
+  const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+
+  const b = box(0, 0, 0, 10, 20, 30);
+  const s = d3.analyzeSolid(b.pos, b.idx);
+  check(
+    s && s.tris === 12 && s.verts === 8 && s.open === 0 && s.nonManifold === 0 && s.checked === true,
+    W, '10×20×30 长方体：三角面 / 顶点 / 水密性计数错误'
+  );
+  check(near(s.vol, 6000) && near(s.area, 2200), W, `长方体体积 / 表面积错误：${s.vol} / ${s.area}`);
+  check(
+    s.centroid && near(s.centroid[0], 5) && near(s.centroid[1], 10) && near(s.centroid[2], 15),
+    W, `长方体重心错误：[${s.centroid}]`
+  );
+  check(
+    d3.PLA_DENSITY_G_CM3 === 1.24 && d3.massGrams(6000).toFixed(2) === '7.44',
+    W, `PLA 质量估算错误：${d3.massGrams(6000)}`
+  );
+
+  // 反向缠绕：体积取绝对值，重心不受绕序影响
+  const flipIdx = Uint16Array.from(b.idx);
+  for (let i = 0; i < flipIdx.length; i += 3) {
+    const t = flipIdx[i + 1]; flipIdx[i + 1] = flipIdx[i + 2]; flipIdx[i + 2] = t;
+  }
+  const sf = d3.analyzeSolid(b.pos, flipIdx);
+  check(
+    near(sf.vol, 6000) && near(sf.centroid[0], 5) && near(sf.centroid[1], 10) && near(sf.centroid[2], 15),
+    W, '反向缠绕应保持体积与重心不变'
+  );
+
+  // 四面体：非长方体也能算对（体积 = a³/6，重心 = 顶点均值）
+  const tet = {
+    pos: Float32Array.from([0, 0, 0, 100, 0, 0, 0, 100, 0, 0, 0, 100]),
+    idx: Uint16Array.from([0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2])
+  };
+  const st = d3.analyzeSolid(tet.pos, tet.idx);
+  check(
+    near(st.vol, 1e6 / 6, 1e-6) && near(st.area, 15000 + (Math.sqrt(3) / 2) * 10000, 1e-6) &&
+    near(st.centroid[0], 25) && near(st.centroid[1], 25) && near(st.centroid[2], 25) && st.open === 0,
+    W, `四面体体积 / 表面积 / 重心错误：${JSON.stringify(st)}`
+  );
+
+  // 未索引几何（挤出几何常见）：逐三角形直接读取，结果与索引几何一致
+  const niPos = new Float32Array(b.idx.length * 3);
+  for (let k = 0; k < b.idx.length; k++) {
+    const vi = b.idx[k];
+    niPos[k * 3] = b.pos[vi * 3]; niPos[k * 3 + 1] = b.pos[vi * 3 + 1]; niPos[k * 3 + 2] = b.pos[vi * 3 + 2];
+  }
+  const sn = d3.analyzeSolid(niPos, null);
+  check(
+    near(sn.vol, 6000) && near(sn.area, 2200) && sn.verts === 8 && sn.open === 0,
+    W, '未索引几何的分析结果应与索引几何一致'
+  );
+
+  // 开放壳体（去掉顶面）：开放边 4
+  const openArr = Array.from(b.idx);
+  openArr.splice(6, 6);
+  const so = d3.analyzeSolid(b.pos, Uint16Array.from(openArr));
+  check(so.open === 4 && so.nonManifold === 0 && so.tris === 10, W, `开放边计数错误：${JSON.stringify(so)}`);
+
+  // 重复面 → 非流形边 5（对角边 4 次 + 四条外边各 3 次）
+  const sd = d3.analyzeSolid(b.pos, Uint16Array.from([...b.idx, 0, 2, 1, 0, 3, 2]));
+  check(sd.open === 0 && sd.nonManifold === 5, W, `非流形边计数错误：${JSON.stringify(sd)}`);
+
+  // 多网格合并：体积相加，重心按体积加权
+  const mEq = d3.mergeSolids([
+    d3.analyzeSolid(...Object.values(box(0, 0, 0, 10, 10, 10))),
+    d3.analyzeSolid(...Object.values(box(20, 0, 0, 30, 10, 10)))
+  ]);
+  check(
+    mEq && near(mEq.vol, 2000) && near(mEq.area, 1200) && near(mEq.tris, 24) && near(mEq.verts, 16) &&
+    near(mEq.centroid[0], 15) && near(mEq.centroid[1], 5) && near(mEq.centroid[2], 5),
+    W, `等体积合并重心错误：${JSON.stringify(mEq)}`
+  );
+  const mW = d3.mergeSolids([
+    d3.analyzeSolid(...Object.values(box(0, 0, 0, 10, 20, 30))),
+    d3.analyzeSolid(...Object.values(box(0, 0, 0, 10, 10, 10)))
+  ]);
+  check(
+    near(mW.vol, 7000) && near(mW.centroid[1], 65 / 7) && near(mW.centroid[2], 95 / 7),
+    W, `不等体积合并重心未按体积加权：${JSON.stringify(mW.centroid)}`
+  );
+
+  // 确定性哈希：同一组输入永远得到同一组物理量
+  const lock = JSON.stringify({
+    box: { tris: s.tris, verts: s.verts, vol: s.vol, area: s.area, centroid: s.centroid, open: s.open, nonManifold: s.nonManifold },
+    tet: { vol: st.vol, area: st.area, centroid: st.centroid, open: st.open, nonManifold: st.nonManifold },
+    merge: { tris: mEq.tris, verts: mEq.verts, vol: mEq.vol, area: mEq.area, centroid: mEq.centroid },
+    weighted: mW.centroid,
+    open: { tris: so.tris, open: so.open, nonManifold: so.nonManifold },
+    nonmanifold: { tris: sd.tris, open: sd.open, nonManifold: sd.nonManifold },
+    mass: d3.massGrams(6000).toFixed(6)
+  });
+  check(
+    sha256(lock) === '72b851fa652f8095a2365d517e78aab80bbdbbc424e5a56b70c2d376ceb5113a',
+    W, '几何 / 物理质检确定性哈希偏离基准'
   );
 }
