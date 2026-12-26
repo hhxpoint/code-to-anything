@@ -195,6 +195,7 @@
   const exportBtn = document.getElementById('export');
   const presetEl = document.getElementById('preset');
 
+  // <pure>
   // ---------- 绘图工具集 U ----------
   const SANS = '"Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
   const MONO = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace';
@@ -424,8 +425,73 @@ function render(ctx, t, W, H, U) {
   U.text(ctx, 58, 112, "72 towers · nothing but Math.sin · t = " + t.toFixed(2), {
     size: 14, mono: true, color: "rgba(148,163,184,0.85)", alpha: U.ramp(t, 0.05, 0.2)
   });
-}`
+}`,
   };
+
+  // ---------- 确定性帧记录（Node 回归用） ----------
+  // 记录式假 ctx：不真正绘制，只把每一次方法调用 / 属性赋值按顺序记成指令字符串。
+  // 同一段脚本在同一 t 上必须得到逐条一致的指令流；数值统一保留 6 位小数。
+  function createRecorder() {
+    const ops = [];
+    let gradSeq = 0;
+    const fmt = (v) => {
+      if (typeof v === 'number') {
+        const r = Math.round(v * 1e6) / 1e6;
+        return String(Object.is(r, -0) ? 0 : r);
+      }
+      if (typeof v === 'string') return JSON.stringify(v);
+      if (v && typeof v === 'object' && v.__grad !== undefined) return `grad#${v.__grad}`;
+      return String(v);
+    };
+    const rec = (name, args) => { ops.push(`${name}(${args.map(fmt).join(',')})`); };
+
+    const props = {};
+    const ctx = {};
+    const METHODS = [
+      'save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'arcTo', 'arc',
+      'fill', 'stroke', 'fillRect', 'fillText', 'translate', 'rotate'
+    ];
+    for (const m of METHODS) ctx[m] = (...args) => { rec(m, args); };
+    // 字体无关的确定性文本宽度，供 U.pill 的布局计算使用
+    ctx.measureText = (str) => {
+      const width = String(str).length * 9;
+      rec('measureText', [str, width]);
+      return { width };
+    };
+    ctx.createLinearGradient = (x0, y0, x1, y1) => {
+      const id = ++gradSeq;
+      rec('createLinearGradient', [x0, y0, x1, y1]);
+      return { __grad: id, addColorStop: (offset, color) => rec(`grad#${id}.addColorStop`, [offset, color]) };
+    };
+    for (const p of [
+      'fillStyle', 'strokeStyle', 'lineWidth', 'lineJoin', 'lineCap',
+      'shadowColor', 'shadowBlur', 'globalAlpha', 'font', 'textAlign', 'textBaseline'
+    ]) {
+      Object.defineProperty(ctx, p, {
+        set(v) { props[p] = v; rec(`set ${p}`, [v]); },
+        get() { return props[p]; }
+      });
+    }
+    return { ctx, ops };
+  }
+
+  function compileScript(code) {
+    const factory = new Function(
+      '"use strict";\n' + code + '\n;return (typeof render === "function") ? render : null;'
+    );
+    const fn = factory();
+    if (!fn) throw new Error('脚本必须声明 render(ctx, t, W, H, U) 函数');
+    return fn;
+  }
+
+  // 执行脚本在时刻 t 的一帧，返回按顺序记录的绘图指令数组
+  function recordFrame(code, t, W, H) {
+    const render = compileScript(code);
+    const { ctx, ops } = createRecorder();
+    render(ctx, t, W, H, U);
+    return ops;
+  }
+  // </pure>
 
   // ---------- 引擎 ----------
   const state = { render: null, duration: 8, raf: 0, running: false, exporting: false };
@@ -439,15 +505,6 @@ function render(ctx, t, W, H, U) {
   function setBusy(b) {
     exportBtn.disabled = b;
     runBtn.disabled = b;
-  }
-
-  function compile(code) {
-    const factory = new Function(
-      '"use strict";\n' + code + '\n;return (typeof render === "function") ? render : null;'
-    );
-    const fn = factory();
-    if (!fn) throw new Error('脚本必须声明 render(ctx, t, W, H, U) 函数');
-    return fn;
   }
 
   function drawFrame(t) {
@@ -487,7 +544,7 @@ function render(ctx, t, W, H, U) {
   function run() {
     const code = codeEl.value;
     try {
-      state.render = compile(code);
+      state.render = compileScript(code);
       state.duration = clamp(parseInt(durEl.value, 10) || 8, 2, 30);
       setError(null);
       drawFrame(0);

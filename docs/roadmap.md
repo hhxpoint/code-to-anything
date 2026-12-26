@@ -15,6 +15,7 @@
 - [ ] **渲染差分评测**：对每个 demo 引入「固定输入 → 截图 → 像素哈希」，CI 中比对，防止自动化改坏 demo。这是把 demo 从「第 1 层验证」推到「第 2 层」的第一步。
   - [x] 2026-12-14：静态门禁先行——结构 / 内联脚本语法 / import map / 本地链接 / HTTP 200（[`tools/check.mjs`](../tools/check.mjs) + [`.github/workflows/verify.yml`](../.github/workflows/verify.yml)）。
   - [x] 2026-12-20：纯函数回归——从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调 ABC→MIDI 反算与错误用例（[`tools/regress.mjs`](../tools/regress.mjs)，随 `tools/check.mjs` 运行，46 项检查）。
+  - [x] 2026-12-26：code2video 确定性帧指令哈希——记录式假 ctx 在 Node 中重放预设 `render(ctx, t, W, H, U)`，把 t = 0 / 0.5 / 0.9 关键帧的绘图指令序列 sha256 与条数锁进回归（[`tools/regress.mjs`](../tools/regress.mjs)）。
   - [ ] 截图哈希：待评估离线 Chromium / Playwright 方案。
 - [ ] **LLM 在环 playground**（可选、自带 API Key、浏览器直连）：用户给一句需求 → 模型生成 demo 的脚本 → 渲染预览 → 报错自动回灌修复。这是 Code2Video 闭环的最小复刻。
 - [ ] code2video 支持场景时间轴编辑（拖动关键帧 → 序列化回代码）。

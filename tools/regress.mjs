@@ -38,6 +38,7 @@ function abcToMidi(tok) {
 export function runRegressions(check) {
   regressMusic(check);
   regressUi(check);
+  regressVideo(check);
   regress3d(check);
 }
 
@@ -372,6 +373,100 @@ function regressUi(check) {
     prompt.includes('## 示例\n' + ui.PRESETS.report.trimEnd()) && !/<script\b/i.test(ui.compile(ui.PRESETS.report).html),
     W, '组件库提示词示例缺失或示例不可编译'
   );
+}
+
+function regressVideo(check) {
+  const W = 'regress/code2video';
+  const v = loadPure('demos/code2video/index.html', ['PRESETS', 'U', 'compileScript', 'recordFrame', 'createRecorder']);
+
+  const VW = 1280, VH = 720;
+  const opsOf = (name, t) => v.recordFrame(v.PRESETS[name], t, VW, VH);
+  const joined = (ops) => ops.join('\n');
+
+  // 记录器语义：方法 / 属性赋值 / 渐变 / 文本测量按顺序进入指令流，数值保留 6 位小数
+  const tiny = 'function render(ctx, t, W, H, U) {' +
+    ' ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);' +
+    ' const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "a"); g.addColorStop(1, "b");' +
+    ' ctx.fillStyle = g; ctx.fillRect(0, 0, 1 / 3, 2 / 3);' +
+    ' ctx.font = "600 15px mono"; ctx.fillText(U.rgba("#38bdf8", 0.5), 10, 20); }';
+  const tinyOps = v.recordFrame(tiny, 0.25, VW, VH);
+  check(
+    JSON.stringify(tinyOps) === JSON.stringify([
+      'set fillStyle("#fff")', 'fillRect(0,0,1280,720)',
+      'createLinearGradient(0,0,0,720)', 'grad#1.addColorStop(0,"a")', 'grad#1.addColorStop(1,"b")',
+      'set fillStyle(grad#1)', 'fillRect(0,0,0.333333,0.666667)',
+      'set font("600 15px mono")', 'fillText("rgba(56,189,248,0.5)",10,20)'
+    ]),
+    W, `记录器指令流语义错误：${JSON.stringify(tinyOps)}`
+  );
+
+  // 两个预设的关键帧（t = 0 / 0.5 / 0.9）：指令条数与 sha256 锁定
+  const GOLD = {
+    gradient: {
+      0: ['5b796ecdce325515371abe31cd59dc9399537a12e1a2f82bc1f49611b0520f41', 432],
+      0.5: ['b1a2a10cdf88208110069376e31321afea50d1e2fbaa1a7a0dcd87986b10f103', 432],
+      0.9: ['2adf000e60087269a59393bae956f7550869f32bfa5d6c2aacd4c96cbeba0cf1', 432]
+    },
+    sinecity: {
+      0: ['7c985f04879ad51844efaa741f28847485ed5716613d3abc6c0a979f86884e8e', 171],
+      0.5: ['7698fc735e03b4fb63f1802247db63a2da778dea5b80fa590d3ccb5dd7fc1ea0', 171],
+      0.9: ['d8dd8f542610f3cc1976d29904a8cdd81c178629249b7a4cc066264df669a17a', 171]
+    }
+  };
+  for (const name of Object.keys(GOLD)) {
+    for (const t of Object.keys(GOLD[name]).map(Number)) {
+      const ops = opsOf(name, t);
+      const [hash, count] = GOLD[name][t];
+      check(
+        ops.length === count && sha256(joined(ops)) === hash,
+        W, `预设 ${name} 在 t=${t} 的帧指令序列偏离基准（${ops.length} 条）`
+      );
+    }
+  }
+
+  // 确定性：同一脚本同一时刻重复记录逐条一致；不同 t 必须产生不同的绘图指令
+  check(
+    joined(opsOf('gradient', 0.5)) === joined(opsOf('gradient', 0.5)) &&
+    joined(opsOf('sinecity', 0.9)) === joined(opsOf('sinecity', 0.9)),
+    W, '同一脚本同一时刻重复记录的指令流不一致'
+  );
+  check(
+    joined(opsOf('gradient', 0)) !== joined(opsOf('gradient', 0.5)) &&
+    joined(opsOf('gradient', 0.5)) !== joined(opsOf('gradient', 0.9)) &&
+    joined(opsOf('sinecity', 0)) !== joined(opsOf('sinecity', 0.9)),
+    W, '不同的 t 应产生不同的绘图指令（帧必须是 t 的函数）'
+  );
+
+  // 指令流内容抽查：关键文案 / 公式药丸 / 地面渐变确实被画出来
+  const gradOps = opsOf('gradient', 0.5);
+  check(
+    gradOps.includes('fillText("Gradient Descent",64,92)') &&
+    gradOps.includes('fillText("θ ← θ − η · ∇L(θ)",886,82)') &&
+    gradOps.includes('fillText("loss = 0.158",886,126)'),
+    W, 'gradient 预设关键帧缺少标题 / 公式药丸 / 损失读数指令'
+  );
+  const sineOps = opsOf('sinecity', 0.9);
+  check(
+    sineOps.includes('fillText("SINE CITY",56,84)') &&
+    sineOps.includes('createLinearGradient(0,576,0,720)'),
+    W, 'sinecity 预设关键帧缺少标题或地面渐变指令'
+  );
+
+  // 画布状态纪律：每帧内 save / restore 必须配对，避免样式泄漏到下一帧
+  for (const name of Object.keys(GOLD)) {
+    const ops = opsOf(name, 0.5);
+    const saves = ops.filter((o) => o === 'save()').length;
+    const restores = ops.filter((o) => o === 'restore()').length;
+    check(saves > 0 && saves === restores, W, `${name} 的 save / restore 不配对（${saves} / ${restores}）`);
+  }
+
+  // 编译错误：无 render 给出中文提示，语法错误直接抛出
+  check(
+    throwsWith(() => v.recordFrame('// 没有函数', 0, VW, VH), '必须声明 render(ctx, t, W, H, U) 函数'),
+    W, '缺少 render 函数时应报错'
+  );
+  const throwsAny = (fn) => { try { fn(); return false; } catch { return true; } };
+  check(throwsAny(() => v.recordFrame('function render( {', 0, VW, VH)), W, '语法错误脚本应抛错');
 }
 
 function regress3d(check) {

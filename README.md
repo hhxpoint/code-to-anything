@@ -23,7 +23,7 @@
 
 | Demo | 方向 | 一句话 | 入口 |
 | --- | --- | --- | --- |
-| **code2video** | 代码 → 视频 | 时间轴函数 DSL 逐帧渲染 Canvas 动画，可导出 WebM | [demos/code2video](demos/code2video/) |
+| **code2video** | 代码 → 视频 | 时间轴函数 DSL 逐帧渲染 Canvas 动画，可导出 WebM；预设关键帧的绘图指令序列（记录式假 ctx）以 sha256 锁定进回归 | [demos/code2video](demos/code2video/) |
 | **code23d** | 代码 → 3D / CAD | 参数化曲面与齿轮代码 → Three.js 网格 → 确定性质检（水密 / 体积 / 表面积 / 重心 / PLA 质量估算）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → 离线合成 WAV；步进网格与代码双向同步；`transpose` 移调同步反映到音频与 ABC 乐谱；工程可与 JSON 往返 | [demos/code2music](demos/code2music/) |
 | **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报 | [demos/code2svg](demos/code2svg/) |
@@ -45,7 +45,7 @@ python -m http.server 8000
 
 ## 验证
 
-零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算与错误用例）：
+零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` / `recordFrame` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算、关键帧绘图指令流与错误用例）：
 
 ```bash
 node tools/check.mjs
