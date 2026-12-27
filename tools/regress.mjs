@@ -567,6 +567,61 @@ function regress3d(check) {
     W, `不等体积合并重心未按体积加权：${JSON.stringify(mW.centroid)}`
   );
 
+  // 退化面（三顶点按坐标焊接后重合的零面积三角形，如 LatheGeometry 轴心极点 / ExtrudeGeometry 倒角接缝）：
+  // 不参与边计数，但单独计数备查；体积 / 表面积不变
+  const sdeg = d3.analyzeSolid(b.pos, Uint16Array.from([...b.idx, 0, 0, 1]));
+  check(
+    sdeg.tris === 13 && sdeg.degenerate === 1 && sdeg.open === 0 && sdeg.nonManifold === 0 &&
+    near(sdeg.vol, 6000) && near(sdeg.area, 2200),
+    W, `退化三角形应被忽略并计数：${JSON.stringify(sdeg)}`
+  );
+
+  // 仿 LatheGeometry 拓扑（与 three r170 的顶点 / 索引生成顺序一致）：
+  // 闭合轮廓 [[0,-5],[10,0],[0,5]] 绕轴 8 段 → 两个正八棱锥底对底
+  const lathe = (points, segments) => {
+    const pos = new Float32Array((segments + 1) * points.length * 3);
+    let k = 0;
+    for (let i = 0; i <= segments; i++) {
+      const phi = (i / segments) * Math.PI * 2, sn = Math.sin(phi), cs = Math.cos(phi);
+      for (const [r, y] of points) { pos[k++] = r * sn; pos[k++] = y; pos[k++] = r * cs; }
+    }
+    const idx = [];
+    for (let i = 0; i < segments; i++) {
+      for (let j = 0; j < points.length - 1; j++) {
+        const base = j + i * points.length;
+        idx.push(base, base + points.length, base + 1, base + points.length + 1, base + 1, base + points.length);
+      }
+    }
+    return { pos, idx: Uint16Array.from(idx) };
+  };
+  const spindle = lathe([[0, -5], [10, 0], [0, 5]], 8);
+  const ss = d3.analyzeSolid(spindle.pos, spindle.idx);
+  const octArea = 0.5 * 8 * 100 * Math.sin(Math.PI / 4);
+  const coneVol = (octArea * 5) / 3;
+  const slant = Math.hypot(10 * Math.cos(Math.PI / 8), 5);
+  const lateral = 2 * 8 * 0.5 * (2 * 10 * Math.sin(Math.PI / 8)) * slant;
+  check(
+    ss.tris === 32 && ss.verts === 10 && ss.degenerate === 16 && ss.open === 0 && ss.nonManifold === 0 &&
+    near(ss.vol, coneVol * 2, 1e-5) && near(ss.area, lateral, 1e-5) &&
+    ss.centroid && near(ss.centroid[0], 0, 1e-9) && near(ss.centroid[1], 0, 1e-9) && near(ss.centroid[2], 0, 1e-9),
+    W, `旋转体极点退化面处理错误：${JSON.stringify(ss)}`
+  );
+  // 反向轮廓（法线朝内）：体积取绝对值、重心不变
+  const spindleRev = lathe([[0, 5], [10, 0], [0, -5]], 8);
+  const sr = d3.analyzeSolid(spindleRev.pos, spindleRev.idx);
+  check(
+    near(sr.vol, ss.vol) && near(sr.area, ss.area) && near(sr.centroid[1], 0, 1e-9) &&
+    sr.open === 0 && sr.nonManifold === 0 && sr.degenerate === 16,
+    W, `反向轮廓的旋转体应与正向等价：${JSON.stringify(sr)}`
+  );
+  // 合并多网格时退化面计数累加
+  const mDeg = d3.mergeSolids([d3.analyzeSolid(b.pos, b.idx), ss]);
+  check(
+    mDeg.tris === 44 && mDeg.verts === 18 && mDeg.degenerate === 16 && mDeg.open === 0 && mDeg.nonManifold === 0 &&
+    near(mDeg.vol, 6000 + ss.vol) && near(mDeg.area, 2200 + ss.area),
+    W, `合并网格的退化面 / 体积 / 表面积错误：${JSON.stringify(mDeg)}`
+  );
+
   // 确定性哈希：同一组输入永远得到同一组物理量
   const lock = JSON.stringify({
     box: { tris: s.tris, verts: s.verts, vol: s.vol, area: s.area, centroid: s.centroid, open: s.open, nonManifold: s.nonManifold },
@@ -580,5 +635,17 @@ function regress3d(check) {
   check(
     sha256(lock) === '72b851fa652f8095a2365d517e78aab80bbdbbc424e5a56b70c2d376ceb5113a',
     W, '几何 / 物理质检确定性哈希偏离基准'
+  );
+
+  // 退化面 / 旋转体极点的确定性哈希（新增能力单独锁定，旧基准保持不动）
+  const lockDeg = JSON.stringify({
+    sdeg: { tris: sdeg.tris, verts: sdeg.verts, degenerate: sdeg.degenerate, open: sdeg.open, nonManifold: sdeg.nonManifold, vol: sdeg.vol, area: sdeg.area },
+    spindle: { tris: ss.tris, verts: ss.verts, degenerate: ss.degenerate, open: ss.open, nonManifold: ss.nonManifold, vol: ss.vol, area: ss.area, centroid: ss.centroid },
+    reversed: { vol: sr.vol, area: sr.area, centroid: sr.centroid, open: sr.open, nonManifold: sr.nonManifold, degenerate: sr.degenerate },
+    merge: { tris: mDeg.tris, verts: mDeg.verts, degenerate: mDeg.degenerate, vol: mDeg.vol, area: mDeg.area }
+  });
+  check(
+    sha256(lockDeg) === '13aec57962e1755dd38b11dff24b0525ccab781a3b4c6119772991fb01fc5f22',
+    W, '退化面 / 旋转体极点质检确定性哈希偏离基准'
   );
 }

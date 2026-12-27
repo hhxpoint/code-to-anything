@@ -131,7 +131,7 @@
   <div class="title">code23d <span>· 参数化建模即代码 · Three.js → STL</span></div>
   <div class="actions">
     <select id="preset" title="预设模型">
-      <option value="vase">预设：参数化花瓶（旋转体）</option>
+      <option value="vase">预设：参数化花瓶（中空旋转体）</option>
       <option value="gear">预设：参数化齿轮（轮廓挤出）</option>
     </select>
     <button id="build">⟲ 重建模型</button>
@@ -142,7 +142,7 @@
 
 <main>
   <section class="panel">
-    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算与重心（按 1 单位 = 1 mm）。</div>
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算与重心（按 1 单位 = 1 mm）。花瓶的闭合轮廓首尾收拢到旋转轴，默认即是水密的中空实体。</div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
     <div class="toolbar">
@@ -289,6 +289,7 @@ function fmtMass(g) {
 // <pure>
 // 确定性几何 / 物理质检：散度定理逐三角形累加有向体积与一阶矩（四面体分解 → 重心），
 // 表面积 = Σ |(b-a)×(c-a)| / 2；水密性要求每条边恰好被 2 个三角形共享（顶点按坐标焊接）。
+// 焊接后三顶点重合的退化面（旋转体在轴心的极点、重复顶点）面积恒为 0：不参与边计数，单独计入 degenerate 备查。
 const PLA_DENSITY_G_CM3 = 1.24; // 实心 PLA，坐标按 1 单位 = 1 mm 解释
 
 function analyzeSolid(pos, idx) {
@@ -296,7 +297,7 @@ function analyzeSolid(pos, idx) {
   const tris = Math.floor(count / 3);
   if (!tris) return null;
 
-  let vol = 0, area = 0, mx = 0, my = 0, mz = 0, open = 0, nonManifold = 0;
+  let vol = 0, area = 0, mx = 0, my = 0, mz = 0, open = 0, nonManifold = 0, degenerate = 0;
   const edges = new Map();
   const weld = new Map();
   const checkEdges = tris <= 200000;
@@ -329,6 +330,7 @@ function analyzeSolid(pos, idx) {
     area += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
     if (!checkEdges) continue;
     const a = weldId(ia), b = weldId(ib), c = weldId(ic);
+    if (a === b || b === c || c === a) { degenerate++; continue; }
     addEdge(a, b); addEdge(b, c); addEdge(c, a);
   }
 
@@ -342,20 +344,20 @@ function analyzeSolid(pos, idx) {
   const centroid = volume > 1e-9
     ? [mx / (24 * vol), my / (24 * vol), mz / (24 * vol)]
     : null;
-  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, checked: checkEdges };
+  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, degenerate, checked: checkEdges };
 }
 
 function mergeSolids(list) {
-  let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, checked = true, mx = 0, my = 0, mz = 0;
+  let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, degenerate = 0, checked = true, mx = 0, my = 0, mz = 0;
   for (const a of list) {
     if (!a) continue;
     tris += a.tris; verts += a.verts; vol += a.vol; area += a.area;
-    open += a.open; nonManifold += a.nonManifold;
+    open += a.open; nonManifold += a.nonManifold; degenerate += a.degenerate || 0;
     checked = checked && a.checked;
     if (a.centroid) { mx += a.centroid[0] * a.vol; my += a.centroid[1] * a.vol; mz += a.centroid[2] * a.vol; }
   }
   const centroid = vol > 1e-9 ? [mx / vol, my / vol, mz / vol] : null;
-  return { tris, verts, vol, area, centroid, open, nonManifold, checked };
+  return { tris, verts, vol, area, centroid, open, nonManifold, degenerate, checked };
 }
 
 function massGrams(volumeMm3, density = PLA_DENSITY_G_CM3) {
@@ -382,6 +384,8 @@ function updateStats() {
   if (!agg.tris) { statsEl.textContent = '—'; return; }
 
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  const degNote = agg.degenerate ? ' · 退化面 ' + agg.degenerate + '（已忽略）' : '';
+  const fixed = (v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
   const parts = [
     '三角面 ' + Math.round(agg.tris).toLocaleString(),
     '顶点 ' + agg.verts.toLocaleString(),
@@ -390,17 +394,17 @@ function updateStats() {
   if (!agg.checked) parts.push('水密性：网格过大未检查');
   else if (agg.open === 0) {
     const tag = agg.nonManifold === 0 ? '水密 ✓' : '闭合 ✓ · 重合边 ' + agg.nonManifold;
-    parts.push(tag + ' · 体积 ' + fmtVol(agg.vol) + ' mm³ · 表面积 ' + fmtVol(agg.area) + ' mm²');
+    parts.push(tag + ' · 体积 ' + fmtVol(agg.vol) + ' mm³ · 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
     if (agg.vol > 0) {
       parts.push('≈ ' + fmtMass(massGrams(agg.vol)) + ' PLA（实心）');
-      if (agg.centroid) parts.push('重心 (' + agg.centroid.map((v) => v.toFixed(1)).join(', ') + ')');
+      if (agg.centroid) parts.push('重心 (' + agg.centroid.map(fixed).join(', ') + ')');
     }
   } else {
-    parts.push('非水密 · 开放边 ' + agg.open + (agg.nonManifold ? ' · 非流形边 ' + agg.nonManifold : '') + '（壳体）· 表面积 ' + fmtVol(agg.area) + ' mm²');
+    parts.push('非水密 · 开放边 ' + agg.open + (agg.nonManifold ? ' · 非流形边 ' + agg.nonManifold : '') + '（壳体）· 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
   }
 
   statsEl.textContent = parts.join(' · ');
-  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
+  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。焊接后三顶点重合的退化面（如旋转体在轴心的极点）面积为零：不参与水密判定，单独计数并忽略。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
 }
 
 function showErr(e) {
@@ -443,8 +447,9 @@ function exportStl() {
 
 // ---------- 预设 ----------
 const PRESETS = {
-  vase: `// 参数化花瓶：轮廓函数 → 旋转体（LatheGeometry）
-// 改任何数字，几何都会一致地重建
+  vase: `// 参数化花瓶：闭合轮廓函数 → 旋转体（LatheGeometry，160 段）
+// 轮廓顺序：外底心 → 外底 → 外壁 → 口沿 → 内壁 → 内底 → 内底心
+// 首尾都落在旋转轴上，绕轴一周即得水密的中空实体：体积 / 质量 / 重心可质检
 const params = {
   height: 150,   // 总高
   base: 46,      // 基准半径
@@ -452,19 +457,32 @@ const params = {
   waves: 5,      // 波纹圈数
   taper: 0.55,   // 顶部收窄比例
   twist: 0.35,   // 扭转（×π 弧度 / 总高）
+  wall: 5,       // 壁厚
+  floor: 6,      // 底厚
 };
 
 function build(THREE, p) {
   const N = 120;
+  const rAt = (t) => p.base * (1 - p.taper * t)
+    + p.waveAmp * Math.sin(t * p.waves * Math.PI * 2) * (1 - 0.5 * t)
+    + 6 * Math.sin(t * Math.PI);
+  const outer = [];
+  for (let i = 0; i <= N; i++) outer.push(Math.max(4, rAt(i / N)));
+  const inner = (r) => Math.max(2, r - p.wall);
+
   const profile = [];
-  for (let i = 0; i <= N; i++) {
+  const put = (r, y) => profile.push(new THREE.Vector2(r, y));
+  put(0, 0);                                                       // 外底心
+  for (let i = 0; i <= N; i++) put(outer[i], (i / N) * p.height);  // 外底 → 外壁
+  put(inner(outer[N]), p.height);                                  // 口沿（外壁 → 内壁）
+  const tFloor = p.floor / p.height;
+  for (let i = N - 1; i >= 0; i--) {
     const t = i / N;
-    const y = t * p.height;
-    const r = p.base * (1 - p.taper * t)
-      + p.waveAmp * Math.sin(t * p.waves * Math.PI * 2) * (1 - 0.5 * t)
-      + 6 * Math.sin(t * Math.PI);
-    profile.push(new THREE.Vector2(Math.max(4, r), y));
+    if (t <= tFloor) break;
+    put(inner(rAt(t)), t * p.height);                              // 内壁向下
   }
+  put(inner(rAt(tFloor)), p.floor);                                // 内底边缘
+  put(0, p.floor);                                                 // 内底心
 
   const geo = new THREE.LatheGeometry(profile, 160);
 
