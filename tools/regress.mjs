@@ -473,7 +473,7 @@ function regress3d(check) {
   const W = 'regress/code23d';
   const d3 = loadPure('demos/code23d/index.html', [
     'PLA_DENSITY_G_CM3', 'SLICE_BINS', 'analyzeSolid', 'mergeSolids', 'massGrams',
-    'triAboveMean', 'heightSlices', 'mergeHeightSlices', 'slicePercents'
+    'triAboveMean', 'heightSlices', 'mergeHeightSlices', 'slicePercents', 'nonManifoldNote'
   ]);
 
   const box = (x0, y0, z0, x1, y1, z1) => {
@@ -736,5 +736,84 @@ function regress3d(check) {
   check(
     sha256(lockSlice) === 'f8d19446b4ec38e0e91fff8d34e93885df661c85eeea9d9fdec820ac23d5cddb',
     W, '分层质量质检确定性哈希偏离基准'
+  );
+
+  // 非流形可读诊断：把重合边拆成「重复面（焊接后三顶点完全相同的多余三角形，可自动去重）」与
+  // 「真非流形边（去掉重复面后仍 >2 面共享）」，并给出首个问题坐标（重复面取面心、真非流形边取边中点）
+  check(
+    s.dupFaces === 0 && s.nmEdges === 0 && s.dupEdges === 0 && s.dupAt === null && s.nmAt === null &&
+    d3.nonManifoldNote(s) === '',
+    W, '水密长方体不应产生非流形诊断'
+  );
+  check(
+    sd.dupFaces === 2 && sd.nmEdges === 0 && sd.dupEdges === 5 && sd.nonManifold === 5 &&
+    sd.dupAt && near(sd.dupAt[0], 20 / 3, 1e-6) && near(sd.dupAt[1], 20 / 3, 1e-6) && near(sd.dupAt[2], 0, 1e-9) &&
+    sd.nmAt === null,
+    W, `重复面诊断错误：${JSON.stringify({ dupFaces: sd.dupFaces, nmEdges: sd.nmEdges, dupEdges: sd.dupEdges, dupAt: sd.dupAt })}`
+  );
+  check(
+    d3.nonManifoldNote(sd) === '重复面 2 处（可自动去重）@ (6.7, 6.7, 0.0)',
+    W, `重复面诊断文案错误：${d3.nonManifoldNote(sd)}`
+  );
+
+  // 真非流形边：box 的边 0–1 再挂一片「鳍」三角形（新顶点 8 在 (0,−10,0)），不是任何面的重复
+  const finPos = new Float32Array([...b.pos, 0, -10, 0]);
+  const finIdx = Uint16Array.from([...b.idx, 0, 1, 8]);
+  const sfin = d3.analyzeSolid(finPos, finIdx);
+  check(
+    sfin.open === 2 && sfin.nonManifold === 1 && sfin.nmEdges === 1 && sfin.dupFaces === 0 && sfin.dupEdges === 0 &&
+    sfin.nmAt && near(sfin.nmAt[0], 5) && near(sfin.nmAt[1], 0) && near(sfin.nmAt[2], 0) && sfin.dupAt === null,
+    W, `真非流形边诊断错误：${JSON.stringify({ open: sfin.open, nonManifold: sfin.nonManifold, nmEdges: sfin.nmEdges, nmAt: sfin.nmAt })}`
+  );
+  check(
+    d3.nonManifoldNote(sfin) === '真非流形边 1 条 @ (5.0, 0.0, 0.0)',
+    W, `真非流形诊断文案错误：${d3.nonManifoldNote(sfin)}`
+  );
+
+  // 混合：重复面 + 真非流形边同时存在（重复 z=0 面 + 鳍；边 0–1 已被重复面变成重合边，鳍再加入不新增重合边数）
+  const smix = d3.analyzeSolid(finPos, Uint16Array.from([...b.idx, 0, 2, 1, 0, 3, 2, 0, 1, 8]));
+  check(
+    smix.dupFaces === 2 && smix.nmEdges === 1 && smix.dupEdges === 4 && smix.nonManifold === 5 && smix.open === 2 &&
+    smix.nmAt && near(smix.nmAt[0], 5) && smix.dupAt && near(smix.dupAt[0], 20 / 3, 1e-6),
+    W, `混合非流形诊断错误：${JSON.stringify({ dupFaces: smix.dupFaces, nmEdges: smix.nmEdges, dupEdges: smix.dupEdges, nonManifold: smix.nonManifold, open: smix.open })}`
+  );
+  check(
+    d3.nonManifoldNote(smix) === '真非流形边 1 条 @ (5.0, 0.0, 0.0) · 重复面 2 处（可自动去重）@ (6.7, 6.7, 0.0)',
+    W, `混合非流形诊断文案错误：${d3.nonManifoldNote(smix)}`
+  );
+
+  // 同一面出现三次：多出的两次都计入重复面，去掉重复后仍是水密
+  const s3 = d3.analyzeSolid(b.pos, Uint16Array.from([...b.idx, 0, 2, 1, 0, 2, 1]));
+  check(
+    s3.dupFaces === 2 && s3.nmEdges === 0 && s3.dupEdges === 3 && s3.nonManifold === 3 && s3.open === 0,
+    W, `三次重复面的诊断错误：${JSON.stringify({ dupFaces: s3.dupFaces, nmEdges: s3.nmEdges, dupEdges: s3.dupEdges, nonManifold: s3.nonManifold })}`
+  );
+
+  // 合并多网格：重复面 / 真非流形边计数累加，首个坐标取首个非空（与输入顺序无关）
+  const mDiagA = d3.mergeSolids([s, sd, sfin]);
+  const mDiagB = d3.mergeSolids([sfin, sd, s]);
+  check(
+    mDiagA.dupFaces === 2 && mDiagA.nmEdges === 1 && mDiagA.dupEdges === 5 &&
+    mDiagA.nmAt && mDiagA.nmAt[0] === sfin.nmAt[0] && mDiagA.dupAt && mDiagA.dupAt[0] === sd.dupAt[0] &&
+    mDiagB.nmAt[0] === sfin.nmAt[0] && mDiagB.dupAt[0] === sd.dupAt[0] &&
+    d3.nonManifoldNote(mDiagA) === d3.nonManifoldNote(mDiagB),
+    W, `合并网格的非流形诊断聚合错误：${JSON.stringify({ dupFaces: mDiagA.dupFaces, nmEdges: mDiagA.nmEdges, dupAt: mDiagA.dupAt, nmAt: mDiagA.nmAt })}`
+  );
+  check(
+    d3.nonManifoldNote(null) === '' && d3.nonManifoldNote({ checked: false }) === '',
+    W, '未检查 / 空结果不应输出非流形诊断'
+  );
+
+  // 非流形诊断确定性哈希
+  const lockDiag = JSON.stringify({
+    clean: { dupFaces: s.dupFaces, dupEdges: s.dupEdges, nmEdges: s.nmEdges, dupAt: s.dupAt, nmAt: s.nmAt, note: d3.nonManifoldNote(s) },
+    dup: { dupFaces: sd.dupFaces, dupEdges: sd.dupEdges, nmEdges: sd.nmEdges, dupAt: sd.dupAt, nmAt: sd.nmAt, note: d3.nonManifoldNote(sd) },
+    fin: { dupFaces: sfin.dupFaces, dupEdges: sfin.dupEdges, nmEdges: sfin.nmEdges, dupAt: sfin.dupAt, nmAt: sfin.nmAt, note: d3.nonManifoldNote(sfin) },
+    mix: { dupFaces: smix.dupFaces, dupEdges: smix.dupEdges, nmEdges: smix.nmEdges, dupAt: smix.dupAt, nmAt: smix.nmAt, note: d3.nonManifoldNote(smix) },
+    triple: { dupFaces: s3.dupFaces, dupEdges: s3.dupEdges, nmEdges: s3.nmEdges, nonManifold: s3.nonManifold }
+  });
+  check(
+    sha256(lockDiag) === '03f53919ae45c22b17a22a07db228ebb2ff61e4f2fa4eb56018d0ead42a27814',
+    W, '非流形诊断确定性哈希偏离基准'
   );
 }

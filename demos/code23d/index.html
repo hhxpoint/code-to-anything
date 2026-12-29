@@ -142,7 +142,7 @@
 
 <main>
   <section class="panel">
-    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算、重心与按高度 8 层的质量分布（按 1 单位 = 1 mm）。花瓶的闭合轮廓首尾收拢到旋转轴，默认即是水密的中空实体。</div>
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算、重心与按高度 8 层的质量分布（按 1 单位 = 1 mm）；非流形问题会区分「重复面（可自动去重）」与「真非流形边」，并标出首个问题的坐标。花瓶的闭合轮廓首尾收拢到旋转轴，默认即是水密的中空实体。</div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
     <div class="toolbar">
@@ -290,6 +290,8 @@ function fmtMass(g) {
 // 确定性几何 / 物理质检：散度定理逐三角形累加有向体积与一阶矩（四面体分解 → 重心），
 // 表面积 = Σ |(b-a)×(c-a)| / 2；水密性要求每条边恰好被 2 个三角形共享（顶点按坐标焊接）。
 // 焊接后三顶点重合的退化面（旋转体在轴心的极点、重复顶点）面积恒为 0：不参与边计数，单独计入 degenerate 备查。
+// 非流形诊断：把 >2 面共享的边拆成两类——重复面（焊接后三顶点完全相同的多余三角形，可自动去重）与
+// 真非流形边（去掉重复面后仍 >2 面共享），并记录首个问题的坐标（重复面取面心、真非流形边取边中点）。
 // 分层质量：对水密实体把包围盒 y 范围等分 SLICE_BINS 层，逐层解析求体积占比（见 heightSlices）。
 const PLA_DENSITY_G_CM3 = 1.24; // 实心 PLA，坐标按 1 单位 = 1 mm 解释
 const SLICE_BINS = 8;
@@ -300,19 +302,27 @@ function analyzeSolid(pos, idx) {
   if (!tris) return null;
 
   let vol = 0, area = 0, mx = 0, my = 0, mz = 0, open = 0, nonManifold = 0, degenerate = 0;
+  let dupFaces = 0, nmEdges = 0, dupEdges = 0, dupAt = null, nmAt = null;
   let minY = Infinity, maxY = -Infinity;
   const edges = new Map();
+  const dedupEdges = new Map();
+  const faceSeen = new Set();
   const weld = new Map();
+  const weldPos = [];
   const checkEdges = tris <= 200000;
   const weldId = (i) => {
     const k = Math.round(pos[i * 3] * 1e4) + ',' + Math.round(pos[i * 3 + 1] * 1e4) + ',' + Math.round(pos[i * 3 + 2] * 1e4);
     let id = weld.get(k);
-    if (id === undefined) { id = weld.size; weld.set(k, id); }
+    if (id === undefined) {
+      id = weld.size;
+      weld.set(k, id);
+      weldPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    }
     return id;
   };
-  const addEdge = (a, b) => {
+  const addEdge = (map, a, b) => {
     const k = a < b ? a + '|' + b : b + '|' + a;
-    edges.set(k, (edges.get(k) || 0) + 1);
+    map.set(k, (map.get(k) || 0) + 1);
   };
 
   for (let t = 0; t < tris; t++) {
@@ -337,7 +347,16 @@ function analyzeSolid(pos, idx) {
     if (!checkEdges) continue;
     const a = weldId(ia), b = weldId(ib), c = weldId(ic);
     if (a === b || b === c || c === a) { degenerate++; continue; }
-    addEdge(a, b); addEdge(b, c); addEdge(c, a);
+    addEdge(edges, a, b); addEdge(edges, b, c); addEdge(edges, c, a);
+    const lo = Math.min(a, b, c), hi = Math.max(a, b, c), mid = a + b + c - lo - hi;
+    const fkey = lo + ',' + mid + ',' + hi;
+    if (faceSeen.has(fkey)) {
+      dupFaces++;
+      if (!dupAt) dupAt = [(ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3];
+    } else {
+      faceSeen.add(fkey);
+      addEdge(dedupEdges, a, b); addEdge(dedupEdges, b, c); addEdge(dedupEdges, c, a);
+    }
   }
 
   if (checkEdges) {
@@ -345,28 +364,54 @@ function analyzeSolid(pos, idx) {
       if (n === 1) open++;
       else if (n > 2) nonManifold++;
     }
+    for (const [k, n] of dedupEdges) {
+      if (n > 2) {
+        nmEdges++;
+        if (!nmAt) {
+          const pair = k.split('|');
+          const u = (+pair[0]) * 3, v = (+pair[1]) * 3;
+          nmAt = [(weldPos[u] + weldPos[v]) / 2, (weldPos[u + 1] + weldPos[v + 1]) / 2, (weldPos[u + 2] + weldPos[v + 2]) / 2];
+        }
+      }
+    }
+    dupEdges = nonManifold - nmEdges;
   }
   const volume = Math.abs(vol);
   const centroid = volume > 1e-9
     ? [mx / (24 * vol), my / (24 * vol), mz / (24 * vol)]
     : null;
-  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, degenerate, checked: checkEdges, minY, maxY };
+  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, degenerate, dupFaces, dupEdges, nmEdges, dupAt, nmAt, checked: checkEdges, minY, maxY };
 }
 
 function mergeSolids(list) {
-  let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, degenerate = 0, checked = true, mx = 0, my = 0, mz = 0;
+  let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, degenerate = 0, dupFaces = 0, dupEdges = 0, nmEdges = 0, checked = true, mx = 0, my = 0, mz = 0;
+  let dupAt = null, nmAt = null;
   let minY = Infinity, maxY = -Infinity;
   for (const a of list) {
     if (!a) continue;
     tris += a.tris; verts += a.verts; vol += a.vol; area += a.area;
     open += a.open; nonManifold += a.nonManifold; degenerate += a.degenerate || 0;
+    dupFaces += a.dupFaces || 0; dupEdges += a.dupEdges || 0; nmEdges += a.nmEdges || 0;
+    if (!dupAt && a.dupAt) dupAt = a.dupAt;
+    if (!nmAt && a.nmAt) nmAt = a.nmAt;
     checked = checked && a.checked;
     if (a.minY < minY) minY = a.minY;
     if (a.maxY > maxY) maxY = a.maxY;
     if (a.centroid) { mx += a.centroid[0] * a.vol; my += a.centroid[1] * a.vol; mz += a.centroid[2] * a.vol; }
   }
   const centroid = vol > 1e-9 ? [mx / vol, my / vol, mz / vol] : null;
-  return { tris, verts, vol, area, centroid, open, nonManifold, degenerate, checked, minY, maxY };
+  return { tris, verts, vol, area, centroid, open, nonManifold, degenerate, dupFaces, dupEdges, nmEdges, dupAt, nmAt, checked, minY, maxY };
+}
+
+// 非流形可读诊断：重复面（可自动去重）与真非流形边的数量 + 首个问题的坐标（重复面取面心、真非流形边取边中点）。
+// 无问题或未检查时返回空串。
+function nonManifoldNote(a) {
+  if (!a || a.checked === false) return '';
+  const fmtPt = (p) => '(' + p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ') + ')';
+  const bits = [];
+  if (a.nmEdges > 0) bits.push('真非流形边 ' + a.nmEdges + ' 条 @ ' + (a.nmAt ? fmtPt(a.nmAt) : '?'));
+  if (a.dupFaces > 0) bits.push('重复面 ' + a.dupFaces + ' 处（可自动去重）@ ' + (a.dupAt ? fmtPt(a.dupAt) : '?'));
+  return bits.join(' · ');
 }
 
 function massGrams(volumeMm3, density = PLA_DENSITY_G_CM3) {
@@ -483,6 +528,7 @@ function updateStats() {
 
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   const degNote = agg.degenerate ? ' · 退化面 ' + agg.degenerate + '（已忽略）' : '';
+  const diag = nonManifoldNote(agg);
   const fixed = (v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
   const parts = [
     '三角面 ' + Math.round(agg.tris).toLocaleString(),
@@ -492,8 +538,10 @@ function updateStats() {
   let sliceLine = '';
   if (!agg.checked) parts.push('水密性：网格过大未检查');
   else if (agg.open === 0) {
-    const watertight = agg.nonManifold === 0;
-    const tag = watertight ? '水密 ✓' : '闭合 ✓ · 重合边 ' + agg.nonManifold;
+    const watertight = agg.nonManifold === 0 && agg.dupFaces === 0;
+    const tag = watertight ? '水密 ✓'
+      : agg.nonManifold === 0 ? '闭合 ✓ · 重复面 ' + agg.dupFaces + ' 处'
+      : '闭合 ✓ · 重合边 ' + agg.nonManifold;
     parts.push(tag + ' · 体积 ' + fmtVol(agg.vol) + ' mm³ · 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
     if (agg.vol > 0) {
       parts.push('≈ ' + fmtMass(massGrams(agg.vol)) + ' PLA（实心）');
@@ -514,8 +562,9 @@ function updateStats() {
     parts.push('非水密 · 开放边 ' + agg.open + (agg.nonManifold ? ' · 非流形边 ' + agg.nonManifold : '') + '（壳体）· 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
   }
 
-  statsEl.textContent = parts.join(' · ') + (sliceLine ? '\n' + sliceLine : '');
-  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。焊接后三顶点重合的退化面（如旋转体在轴心的极点）面积为零：不参与水密判定，单独计数并忽略。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。分层质量：对水密实体把包围盒 y 范围等分 8 层，用向量场 F=(0, min(y, Y), 0) 的散度定理逐三角形解析积分出每层体积（均质材料下质量占比 = 体积占比，自底向上）；重心高度 = 重心相对包围盒底面的高度占比，越低越稳。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
+  const diagLine = diag ? '\n非流形诊断：' + diag : '';
+  statsEl.textContent = parts.join(' · ') + (sliceLine ? '\n' + sliceLine : '') + diagLine;
+  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。焊接后三顶点重合的退化面（如旋转体在轴心的极点）面积为零：不参与水密判定，单独计数并忽略。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有 >2 个面共享同一条边。「非流形诊断」把重合边拆成两类：重复面 = 焊接后三个顶点完全相同的多余三角形（可自动去重，坐标取首个重复面的面心）；真非流形边 = 去掉重复面后仍被 3 个以上三角形共享的边（坐标取首条问题边的中点）。分层质量：对水密实体把包围盒 y 范围等分 8 层，用向量场 F=(0, min(y, Y), 0) 的散度定理逐三角形解析积分出每层体积（均质材料下质量占比 = 体积占比，自底向上）；重心高度 = 重心相对包围盒底面的高度占比，越低越稳。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
 }
 
 function showErr(e) {
