@@ -471,7 +471,10 @@ function regressVideo(check) {
 
 function regress3d(check) {
   const W = 'regress/code23d';
-  const d3 = loadPure('demos/code23d/index.html', ['PLA_DENSITY_G_CM3', 'analyzeSolid', 'mergeSolids', 'massGrams']);
+  const d3 = loadPure('demos/code23d/index.html', [
+    'PLA_DENSITY_G_CM3', 'SLICE_BINS', 'analyzeSolid', 'mergeSolids', 'massGrams',
+    'triAboveMean', 'heightSlices', 'mergeHeightSlices', 'slicePercents'
+  ]);
 
   const box = (x0, y0, z0, x1, y1, z1) => {
     const pos = Float32Array.from([
@@ -647,5 +650,91 @@ function regress3d(check) {
   check(
     sha256(lockDeg) === '13aec57962e1755dd38b11dff24b0525ccab781a3b4c6119772991fb01fc5f22',
     W, '退化面 / 旋转体极点质检确定性哈希偏离基准'
+  );
+
+  // 分层体积 / 重心高度（按包围盒 y 范围等分 SLICE_BINS 层）：解析积分的闭式 + 解析对照 + 合并 + 哈希
+  check(s.minY === 0 && s.maxY === 20 && ss.minY === -5 && ss.maxY === 5, W,
+    `analyzeSolid 的 y 范围错误：box ${s.minY}–${s.maxY} / spindle ${ss.minY}–${ss.maxY}`);
+
+  // 三角形上 (y−Y)⁺ 的面积平均：0 / 3 / 1 / 2 个正顶点的闭式
+  check(
+    d3.triAboveMean(-1, -2, -3) === 0 && d3.triAboveMean(2, 2, 2) === 2 &&
+    near(d3.triAboveMean(1, -1, -1), 1 / 12) && near(d3.triAboveMean(1, 1, -1), 5 / 12) &&
+    near(d3.triAboveMean(-1, 1, -1), 1 / 12) && near(d3.triAboveMean(1, 0, -1), 1 / 6),
+    W, 'triAboveMean 闭式错误'
+  );
+
+  // 长方体 10×20×30：8 层每层 750（体积 6000），百分比按最大余数法取整且总和 100
+  const bs = d3.heightSlices(b.pos, b.idx, 8);
+  check(
+    bs && bs.minY === 0 && bs.maxY === 20 && bs.bins === 8 && d3.SLICE_BINS === 8 &&
+    bs.volumes.every((v) => near(v, 750, 1e-6)) && near(bs.total, 6000, 1e-6),
+    W, `长方体 8 层体积错误：${bs && bs.volumes.join(',')}`
+  );
+  const bPct = d3.slicePercents(bs.volumes);
+  check(
+    bPct.join(',') === '13,13,13,13,12,12,12,12' && bPct.reduce((a, b) => a + b, 0) === 100,
+    W, `长方体分层百分比错误：${bPct.join(',')}`
+  );
+
+  // 四面体：截面面积 (100−y)²/2，V(Y) = (100³ − (100−Y)³)/6 → 2 层体积 875000/6 与 125000/6（87.5% : 12.5%）
+  const ts = d3.heightSlices(tet.pos, tet.idx, 2);
+  const tPct = ts ? d3.slicePercents(ts.volumes) : [];
+  check(
+    ts && near(ts.volumes[0], 875000 / 6, 1e-3) && near(ts.volumes[1], 125000 / 6, 1e-3) &&
+    near(ts.total, 1e6 / 6, 1e-3) && tPct.reduce((a, b) => a + b, 0) === 100 &&
+    Math.abs(tPct[0] - 87.5) <= 1,
+    W, `四面体分层体积错误：${ts && ts.volumes.join(',')} / ${tPct.join(',')}`
+  );
+
+  // 反向缠绕 / 反向轮廓：分层体积不受绕序影响（符号归一）；双锥旋转体关于中面对称、上下各半
+  const vsF = d3.heightSlices(spindle.pos, spindle.idx, 8);
+  const vsR = d3.heightSlices(spindleRev.pos, spindleRev.idx, 8);
+  const vsF2 = d3.heightSlices(spindle.pos, spindle.idx, 2);
+  check(
+    vsF.volumes.every((v, i) => near(v, vsR.volumes[i], 1e-4)) && near(vsF.total, ss.vol, 1e-4) &&
+    vsF.volumes.every((v, i) => near(v, vsF.volumes[vsF.volumes.length - 1 - i], 1e-6)) &&
+    vsF2.volumes.every((v) => near(v, ss.vol / 2, 1e-4)),
+    W, `旋转体分层体积错误（双锥应关于中面对称、2 层各占一半）：${vsF.volumes.join(',')}`
+  );
+
+  // 未索引几何：分层体积与索引几何一致
+  const niS = d3.heightSlices(niPos, null, 8);
+  check(
+    niS && niS.volumes.every((v, i) => near(v, bs.volumes[i], 1e-6)) && near(niS.total, 6000, 1e-6),
+    W, '未索引几何的分层体积应与索引几何一致'
+  );
+
+  // 多网格合并：两个 10³ 立方体上下叠放（共用 0–20 的 y 范围）→ 下层 1000 / 上层 1000
+  const halfA = box(0, 0, 0, 10, 10, 10);
+  const halfB = box(0, 10, 0, 10, 20, 10);
+  const mStack = d3.mergeHeightSlices([
+    d3.heightSlices(halfA.pos, halfA.idx, 2, 0, 20),
+    d3.heightSlices(halfB.pos, halfB.idx, 2, 0, 20)
+  ]);
+  check(
+    mStack && near(mStack.volumes[0], 1000, 1e-6) && near(mStack.volumes[1], 1000, 1e-6) &&
+    d3.slicePercents(mStack.volumes).join(',') === '50,50',
+    W, `合并网格的分层体积错误：${mStack && mStack.volumes.join(',')}`
+  );
+  check(
+    d3.mergeHeightSlices([
+      d3.heightSlices(halfA.pos, halfA.idx, 2, 0, 20),
+      d3.heightSlices(halfB.pos, halfB.idx, 4, 0, 20)
+    ]) === null && d3.heightSlices(halfA.pos, halfA.idx, 1) === null &&
+    d3.slicePercents([1, 1, 1]).join(',') === '34,33,33' && d3.slicePercents([0, 0]).join(',') === '0,0',
+    W, '分层参数不一致 / 层数 < 2 应返回 null，最大余数法分配错误'
+  );
+
+  // 分层质检确定性哈希
+  const lockSlice = JSON.stringify({
+    box: bs.volumes, boxPct: bPct,
+    tet: ts.volumes, tetPct: tPct,
+    spindle: vsF.volumes, spindlePct: d3.slicePercents(vsF.volumes),
+    merged: mStack.volumes
+  });
+  check(
+    sha256(lockSlice) === 'f8d19446b4ec38e0e91fff8d34e93885df661c85eeea9d9fdec820ac23d5cddb',
+    W, '分层质量质检确定性哈希偏离基准'
   );
 }

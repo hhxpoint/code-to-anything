@@ -100,7 +100,7 @@
     border-top: 1px solid var(--line);
     align-items: center; flex-wrap: wrap;
   }
-  #stats { margin-left: auto; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; text-align: right; line-height: 1.6; }
+  #stats { margin-left: auto; font-size: 12px; color: var(--dim); font-family: ui-monospace, Consolas, monospace; text-align: right; line-height: 1.6; white-space: pre-line; }
   #vp { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   #canvasHost { position: absolute; inset: 0; }
   #canvasHost canvas { width: 100% !important; height: 100% !important; display: block; }
@@ -142,7 +142,7 @@
 
 <main>
   <section class="panel">
-    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算与重心（按 1 单位 = 1 mm）。花瓶的闭合轮廓首尾收拢到旋转轴，默认即是水密的中空实体。</div>
+    <div class="hint">脚本定义 <code>params</code> 与 <code>build(THREE, params)</code>，返回任意 <code>THREE.Object3D</code>。改数字 → 重建：几何是参数的纯函数。底栏对产物做确定性质检：三角面 / 包围盒 / 体积 / 表面积 / 水密性；水密实体再给出 PLA 质量估算、重心与按高度 8 层的质量分布（按 1 单位 = 1 mm）。花瓶的闭合轮廓首尾收拢到旋转轴，默认即是水密的中空实体。</div>
     <textarea id="code" spellcheck="false"></textarea>
     <pre id="err" class="err" hidden></pre>
     <div class="toolbar">
@@ -290,7 +290,9 @@ function fmtMass(g) {
 // 确定性几何 / 物理质检：散度定理逐三角形累加有向体积与一阶矩（四面体分解 → 重心），
 // 表面积 = Σ |(b-a)×(c-a)| / 2；水密性要求每条边恰好被 2 个三角形共享（顶点按坐标焊接）。
 // 焊接后三顶点重合的退化面（旋转体在轴心的极点、重复顶点）面积恒为 0：不参与边计数，单独计入 degenerate 备查。
+// 分层质量：对水密实体把包围盒 y 范围等分 SLICE_BINS 层，逐层解析求体积占比（见 heightSlices）。
 const PLA_DENSITY_G_CM3 = 1.24; // 实心 PLA，坐标按 1 单位 = 1 mm 解释
+const SLICE_BINS = 8;
 
 function analyzeSolid(pos, idx) {
   const count = idx ? idx.length : pos.length / 3;
@@ -298,6 +300,7 @@ function analyzeSolid(pos, idx) {
   if (!tris) return null;
 
   let vol = 0, area = 0, mx = 0, my = 0, mz = 0, open = 0, nonManifold = 0, degenerate = 0;
+  let minY = Infinity, maxY = -Infinity;
   const edges = new Map();
   const weld = new Map();
   const checkEdges = tris <= 200000;
@@ -319,6 +322,9 @@ function analyzeSolid(pos, idx) {
     const ax = pos[ia * 3], ay = pos[ia * 3 + 1], az = pos[ia * 3 + 2];
     const bx = pos[ib * 3], by = pos[ib * 3 + 1], bz = pos[ib * 3 + 2];
     const cx = pos[ic * 3], cy = pos[ic * 3 + 1], cz = pos[ic * 3 + 2];
+    if (ay < minY) minY = ay; if (ay > maxY) maxY = ay;
+    if (by < minY) minY = by; if (by > maxY) maxY = by;
+    if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
     const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     vol += det / 6;
     mx += det * (ax + bx + cx);
@@ -344,30 +350,120 @@ function analyzeSolid(pos, idx) {
   const centroid = volume > 1e-9
     ? [mx / (24 * vol), my / (24 * vol), mz / (24 * vol)]
     : null;
-  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, degenerate, checked: checkEdges };
+  return { tris, verts: checkEdges ? weld.size : pos.length / 3, vol: volume, area, centroid, open, nonManifold, degenerate, checked: checkEdges, minY, maxY };
 }
 
 function mergeSolids(list) {
   let tris = 0, verts = 0, vol = 0, area = 0, open = 0, nonManifold = 0, degenerate = 0, checked = true, mx = 0, my = 0, mz = 0;
+  let minY = Infinity, maxY = -Infinity;
   for (const a of list) {
     if (!a) continue;
     tris += a.tris; verts += a.verts; vol += a.vol; area += a.area;
     open += a.open; nonManifold += a.nonManifold; degenerate += a.degenerate || 0;
     checked = checked && a.checked;
+    if (a.minY < minY) minY = a.minY;
+    if (a.maxY > maxY) maxY = a.maxY;
     if (a.centroid) { mx += a.centroid[0] * a.vol; my += a.centroid[1] * a.vol; mz += a.centroid[2] * a.vol; }
   }
   const centroid = vol > 1e-9 ? [mx / vol, my / vol, mz / vol] : null;
-  return { tris, verts, vol, area, centroid, open, nonManifold, degenerate, checked };
+  return { tris, verts, vol, area, centroid, open, nonManifold, degenerate, checked, minY, maxY };
 }
 
 function massGrams(volumeMm3, density = PLA_DENSITY_G_CM3) {
   return (volumeMm3 / 1000) * density;
+}
+
+// 三角形上 (y − Y)⁺ 的面积平均：y 在三角形上是仿射函数，偏差 d = y − Y 的顶点值按正负个数分三种闭式。
+function triAboveMean(da, db, dc) {
+  let d0 = da, d1 = db, d2 = dc, t;
+  if (d1 > d0) { t = d0; d0 = d1; d1 = t; }
+  if (d2 > d1) { t = d1; d1 = d2; d2 = t; }
+  if (d1 > d0) { t = d0; d0 = d1; d1 = t; }   // d0 ≥ d1 ≥ d2
+  if (d0 <= 0) return 0;
+  if (d2 > 0) return (d0 + d1 + d2) / 3;
+  if (d1 <= 0) return (d0 * d0 * d0) / (3 * (d0 - d1) * (d0 - d2));
+  const p = -d2;
+  return (d0 + d1 + d2) / 3 + (p * p * p) / (3 * (d0 - d2) * (d1 - d2));
+}
+
+// 分层体积（仅对闭合网格有物理意义）：取向量场 F = (0, min(y, Y), 0)，∇·F = 1_{y<Y}，
+// 散度定理给出水平面 y = Y 以下的体积 V(Y) = Σ_t N_y · E_t[min(y, Y)]，其中 N_y 是三角形法向的 y 分量 × 面积，
+// E_t 是三角形上的面积平均。逐三角形解析积分（无采样、无射线、结果只依赖顶点坐标）。
+function heightSlices(pos, idx, bins = SLICE_BINS, minY, maxY) {
+  const count = idx ? idx.length : pos.length / 3;
+  const tris = Math.floor(count / 3);
+  const n = bins | 0;
+  if (!tris || n < 2) return null;
+  if (minY === undefined || maxY === undefined) {
+    minY = Infinity; maxY = -Infinity;
+    for (let i = 1; i < pos.length; i += 3) {
+      const y = pos[i];
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (!(maxY > minY)) return null;
+  const cum = new Float64Array(n + 1);
+  const span = maxY - minY;
+  for (let t = 0; t < tris; t++) {
+    const ia = idx ? idx[t * 3] : t * 3;
+    const ib = idx ? idx[t * 3 + 1] : t * 3 + 1;
+    const ic = idx ? idx[t * 3 + 2] : t * 3 + 2;
+    const ax = pos[ia * 3], ay = pos[ia * 3 + 1], az = pos[ia * 3 + 2];
+    const bx = pos[ib * 3], by = pos[ib * 3 + 1], bz = pos[ib * 3 + 2];
+    const cx = pos[ic * 3], cy = pos[ic * 3 + 1], cz = pos[ic * 3 + 2];
+    const ny = ((bz - az) * (cx - ax) - (bx - ax) * (cz - az)) / 2;  // 法向 y 分量 × 面积
+    if (ny === 0) continue;
+    const ym = (ay + by + cy) / 3;
+    for (let k = 0; k <= n; k++) {
+      const Y = minY + span * (k / n);
+      cum[k] += ny * (ym - triAboveMean(ay - Y, by - Y, cy - Y));
+    }
+  }
+  const sign = cum[n] < 0 ? -1 : 1;
+  const volumes = [];
+  let total = 0;
+  for (let k = 0; k < n; k++) {
+    let v = (cum[k + 1] - cum[k]) * sign;
+    if (!(v > 0)) v = 0;
+    volumes.push(v);
+    total += v;
+  }
+  return { minY, maxY, bins: n, volumes, total };
+}
+
+function mergeHeightSlices(list) {
+  let bins = 0, minY = 0, maxY = 0;
+  const out = [];
+  for (const s of list) {
+    if (!s) continue;
+    if (!bins) { bins = s.bins; minY = s.minY; maxY = s.maxY; }
+    if (s.bins !== bins || s.minY !== minY || s.maxY !== maxY) return null;
+    for (let k = 0; k < bins; k++) out[k] = (out[k] || 0) + s.volumes[k];
+  }
+  if (!bins) return null;
+  const total = out.reduce((a, b) => a + b, 0);
+  return { minY, maxY, bins, volumes: out, total };
+}
+
+// 每层占比取整数且总和恒为 100（最大余数法，余数相同取层序靠前者）
+function slicePercents(volumes) {
+  const total = volumes.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return volumes.map(() => 0);
+  const raw = volumes.map((v) => (v / total) * 100);
+  const out = raw.map((x) => Math.floor(x));
+  let rest = 100 - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => ({ i, frac: x - Math.floor(x) }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (let k = 0; rest > 0 && k < order.length; k++, rest--) out[order[k].i]++;
+  return out;
 }
 // </pure>
 
 function updateStats() {
   const seen = new Set();
   const list = [];
+  const geoms = [];
   let meshes = 0;
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
@@ -376,7 +472,9 @@ function updateStats() {
     seen.add(g);
     meshes++;
     const pos = g.attributes && g.attributes.position;
-    const a = pos ? analyzeSolid(pos.array, g.index ? g.index.array : null) : null;
+    const idx = g.index ? g.index.array : null;
+    if (pos) geoms.push({ pos: pos.array, idx });
+    const a = pos ? analyzeSolid(pos.array, idx) : null;
     if (a) list.push(a);
   });
   if (!meshes) { statsEl.textContent = '—'; return; }
@@ -391,20 +489,33 @@ function updateStats() {
     '顶点 ' + agg.verts.toLocaleString(),
     '包围盒 ' + [size.x, size.y, size.z].map((v) => v.toFixed(0)).join('×')
   ];
+  let sliceLine = '';
   if (!agg.checked) parts.push('水密性：网格过大未检查');
   else if (agg.open === 0) {
-    const tag = agg.nonManifold === 0 ? '水密 ✓' : '闭合 ✓ · 重合边 ' + agg.nonManifold;
+    const watertight = agg.nonManifold === 0;
+    const tag = watertight ? '水密 ✓' : '闭合 ✓ · 重合边 ' + agg.nonManifold;
     parts.push(tag + ' · 体积 ' + fmtVol(agg.vol) + ' mm³ · 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
     if (agg.vol > 0) {
       parts.push('≈ ' + fmtMass(massGrams(agg.vol)) + ' PLA（实心）');
       if (agg.centroid) parts.push('重心 (' + agg.centroid.map(fixed).join(', ') + ')');
+      if (watertight) {
+        const slices = mergeHeightSlices(geoms.map((g) => heightSlices(g.pos, g.idx, SLICE_BINS, agg.minY, agg.maxY)));
+        if (slices && slices.total > 0) {
+          const pct = slicePercents(slices.volumes);
+          sliceLine = '分层质量（自底向上 ' + slices.bins + ' 层）：' + pct.map((p) => p + '%').join(' · ');
+          if (agg.centroid) {
+            const hPct = Math.round(((agg.centroid[1] - slices.minY) / (slices.maxY - slices.minY)) * 100);
+            sliceLine += ' · 重心高度 ' + hPct + '%';
+          }
+        }
+      }
     }
   } else {
     parts.push('非水密 · 开放边 ' + agg.open + (agg.nonManifold ? ' · 非流形边 ' + agg.nonManifold : '') + '（壳体）· 表面积 ' + fmtVol(agg.area) + ' mm²' + degNote);
   }
 
-  statsEl.textContent = parts.join(' · ');
-  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。焊接后三顶点重合的退化面（如旋转体在轴心的极点）面积为零：不参与水密判定，单独计数并忽略。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
+  statsEl.textContent = parts.join(' · ') + (sliceLine ? '\n' + sliceLine : '');
+  statsEl.title = '网格质检（确定性）：体积与重心用散度定理逐三角形累加（四面体分解）；表面积 = Σ 三角形面积；水密性要求每条边恰好被两个三角形共享（顶点按坐标焊接）。焊接后三顶点重合的退化面（如旋转体在轴心的极点）面积为零：不参与水密判定，单独计数并忽略。开放边 > 0 表示曲面未封口，此时不显示体积 / 质量 / 重心；重合边 > 0 表示有重复面，切片器通常可处理。分层质量：对水密实体把包围盒 y 范围等分 8 层，用向量场 F=(0, min(y, Y), 0) 的散度定理逐三角形解析积分出每层体积（均质材料下质量占比 = 体积占比，自底向上）；重心高度 = 重心相对包围盒底面的高度占比，越低越稳。坐标按 1 单位 = 1 mm 解释，质量 = 体积(cm³) × 1.24 g/cm³（实心 PLA）。';
 }
 
 function showErr(e) {
