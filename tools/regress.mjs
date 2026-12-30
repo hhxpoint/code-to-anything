@@ -40,6 +40,7 @@ export function runRegressions(check) {
   regressUi(check);
   regressVideo(check);
   regress3d(check);
+  regressSvg(check);
 }
 
 function regressMusic(check) {
@@ -815,5 +816,81 @@ function regress3d(check) {
   check(
     sha256(lockDiag) === '03f53919ae45c22b17a22a07db228ebb2ff61e4f2fa4eb56018d0ead42a27814',
     W, '非流形诊断确定性哈希偏离基准'
+  );
+}
+
+function regressSvg(check) {
+  const W = 'regress/code2svg';
+  const s = loadPure('demos/code2svg/index.html', ['W', 'H', 'PALETTES', 'generateSVG', 'sha256Hex']);
+
+  // 画布尺寸与配色表
+  check(s.W === 900 && s.H === 1200, W, `画布尺寸偏离基准：${s.W}x${s.H}`);
+  check(
+    ['aurora', 'ember', 'mono'].every((k) => s.PALETTES[k] && typeof s.PALETTES[k].glow === 'string'),
+    W, '配色表缺少 aurora / ember / mono'
+  );
+
+  // 默认输出锁定：字符数 + sha256（seed 20261213 / aurora / 280）
+  const def = s.generateSVG(20261213, 'aurora', 280);
+  check(
+    def.length === 214660 &&
+    sha256(def) === '2793053edc0478744cfe36cda9ff4c45b4d94f4ce635c643351352c4d658a74f',
+    W, `默认输出偏离基准（${def.length} 字符）`
+  );
+
+  // 页面内纯 JS SHA-256 必须与 Node crypto 逐字节一致（浏览器显示的指纹可被回归复核）
+  check(s.sha256Hex(def) === sha256(def), W, '页面内 sha256Hex 与 Node crypto 不一致（默认 SVG）');
+  check(
+    s.sha256Hex('') === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' &&
+    s.sha256Hex('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    W, 'sha256Hex 标准向量（空串 / "abc"）错误'
+  );
+  check(
+    s.sha256Hex('code→anything · 矢量') === sha256('code→anything · 矢量'),
+    W, 'sha256Hex 多字节 UTF-8 编码错误'
+  );
+  for (const n of [55, 56, 63, 64, 65]) {
+    const str = 'a'.repeat(n);
+    check(s.sha256Hex(str) === sha256(str), W, `sha256Hex 在 ${n} 字节边界错误`);
+  }
+
+  // 确定性：同输入重复生成逐字节一致；换种子 / 配色 / 线条数都会改变输出
+  check(s.generateSVG(20261213, 'aurora', 280) === def, W, '同输入重复生成不一致');
+  const ember = s.generateSVG(20261213, 'ember', 280);
+  const other = s.generateSVG(20261214, 'aurora', 280);
+  const mono60 = s.generateSVG(20261213, 'mono', 60);
+  check(def !== ember && def !== other && def !== mono60, W, '换种子 / 配色 / 线条数应改变输出');
+
+  // 结构：900×1200 viewBox、每条线一个 path、无 NaN / undefined / Infinity、标题行正确
+  check(
+    def.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200"') &&
+    def.trimEnd().endsWith('</svg>'),
+    W, 'SVG 头尾结构偏离基准'
+  );
+  check(!/NaN|undefined|Infinity/.test(def), W, 'SVG 中出现 NaN / undefined / Infinity');
+  check(
+    (def.match(/<path /g) || []).length === 280 && (mono60.match(/<path /g) || []).length === 60,
+    W, '线条数应与 <path> 数一致（280 / 60）'
+  );
+  check(def.includes('seed 20261213 · aurora · 280 strokes'), W, '标题行缺少 seed / palette / count 文案');
+
+  // 未知配色回退 aurora（颜色用 aurora，文案仍记录输入 key）
+  const fallback = s.generateSVG(20261213, 'nope', 280);
+  check(
+    fallback.includes(s.PALETTES.aurora.glow) && fallback.includes('· nope ·'),
+    W, '未知配色应回退 aurora'
+  );
+
+  // 确定性哈希锁：四个代表输出 + 字符数
+  const lock = JSON.stringify({
+    def: sha256(def),
+    ember: sha256(ember),
+    seed: sha256(other),
+    mono60: sha256(mono60),
+    len: [def.length, ember.length, other.length, mono60.length]
+  });
+  check(
+    sha256(lock) === 'e68fd6a4b4549c0267591d3fad1aacf0e59839e061d3286f3cefb88084b251d3',
+    W, 'code2svg 确定性哈希偏离基准'
   );
 }
