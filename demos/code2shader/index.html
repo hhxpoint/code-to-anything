@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code2shader · 着色器就是代码，画面是它的纯函数</title>
+<style>
+  :root {
+    --bg: #06070c;
+    --panel: #0d1018;
+    --line: #1c2233;
+    --ink: #e6e9f2;
+    --dim: #8f9aaf;
+    --cyan: #38bdf8;
+    --err: #fca5a5;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(13,16,24,.7);
+  }
+  .title { font-weight: 700; }
+  .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button, select, input, textarea { font: inherit; }
+  select {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 8px; font-size: 13px;
+  }
+  button {
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s;
+  }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.5); color: var(--cyan); }
+  main {
+    flex: 1; display: grid;
+    grid-template-columns: 420px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .panel {
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--line);
+    min-height: 0; background: #090b12;
+  }
+  .controls {
+    padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row label { font-size: 13px; color: var(--dim); min-width: 52px; }
+  .row input[type="range"] { flex: 1; accent-color: #38bdf8; min-width: 0; }
+  .row output { font-size: 12px; color: var(--dim); width: 42px; text-align: right; font-family: ui-monospace, Consolas, monospace; }
+  .hint { padding: 10px 14px; font-size: 12px; color: var(--dim); line-height: 1.6; border-bottom: 1px solid var(--line); }
+  .hint code { color: var(--cyan); }
+  .fp {
+    padding: 8px 14px; font-size: 11px; line-height: 1.5;
+    font-family: ui-monospace, Consolas, monospace; color: var(--dim);
+    border-bottom: 1px solid var(--line);
+  }
+  .fp b { color: var(--cyan); font-weight: 600; }
+  .status {
+    padding: 6px 14px 8px; font-size: 12px; line-height: 1.55;
+    font-family: ui-monospace, Consolas, monospace; color: var(--dim);
+    white-space: pre-line; border-bottom: 1px solid var(--line);
+  }
+  .status.ok { color: #86efac; }
+  .status.err { color: var(--err); }
+  #code {
+    flex: 1; min-height: 180px; margin: 0; padding: 12px 14px;
+    width: 100%; border: 0; outline: none; resize: none;
+    background: transparent; color: #9fb0c9;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 12px; line-height: 1.6; tab-size: 2; white-space: pre;
+    overflow: auto;
+  }
+  .stage {
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; min-width: 0; min-height: 0;
+    background:
+      radial-gradient(60% 60% at 50% 40%, rgba(56,189,248,.05), transparent 70%),
+      var(--bg);
+  }
+  #art {
+    position: relative;
+    height: 100%; max-width: 100%;
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 30px 90px rgba(0,0,0,.55);
+    overflow: hidden;
+    background: #000;
+  }
+  #canvas { width: 100%; height: 100%; display: block; }
+  .fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; font-size: 13px; color: var(--dim); background: #0a0c13;
+  }
+  .fallback[hidden] { display: none; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .panel { height: 62vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .stage { height: 80vh; }
+    #art { height: auto; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">code2shader <span>· 代码 → 着色器 · 逐像素的纯函数 · GLSL → 帧</span></div>
+  <div class="actions">
+    <button id="play" title="播放 / 暂停（暂停后拖动时间滑块可复现任意一帧）">⏸ 暂停</button>
+    <button id="copy">复制 GLSL</button>
+    <button id="download" class="primary">下载 PNG</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="controls">
+      <div class="row">
+        <label for="preset">预设</label>
+        <select id="preset">
+          <option value="aurora">极光渐变 Aurora</option>
+          <option value="plasma">等离子体 Plasma</option>
+          <option value="mandelbrot">曼德博 Mandelbrot</option>
+        </select>
+        <button id="run" class="primary" style="margin-left:auto">编译并渲染</button>
+      </div>
+      <div class="row">
+        <label for="t">时间 t</label>
+        <input id="t" type="range" min="0" max="12" step="0.01" value="1.2">
+        <output id="tOut">1.20</output>
+      </div>
+    </div>
+    <div class="hint">
+      写 <code>void main()</code>：<code>u_res</code> 是画布尺寸（<code>vec2</code>），<code>u_time</code> 是时间（<code>float</code> 秒），颜色写到 <code>gl_FragColor</code>。着色器是逐像素的纯函数 <code>pixel = f(code, t)</code>——暂停后拖动时间滑块，同一行代码永远画出同一帧。源码指纹由页面内纯 JS SHA-256 现算，Node 回归锁定同一个值。
+    </div>
+    <div class="fp" id="fp"></div>
+    <div class="status" id="status" role="status">正在编译…</div>
+    <textarea id="code" spellcheck="false" wrap="off" aria-label="GLSL 片段着色器源码"></textarea>
+  </section>
+  <section class="stage">
+    <div id="art">
+      <canvas id="canvas" width="640" height="640"></canvas>
+      <div id="fallback" class="fallback" hidden>当前浏览器 / 环境不支持 WebGL，无法编译着色器。源码仍可编辑、复制与下载。</div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('canvas');
+  const codeEl = document.getElementById('code');
+  const presetEl = document.getElementById('preset');
+  const tEl = document.getElementById('t');
+  const tOut = document.getElementById('tOut');
+  const statusEl = document.getElementById('status');
+  const fpEl = document.getElementById('fp');
+  const playBtn = document.getElementById('play');
+  const copyBtn = document.getElementById('copy');
+  const fallbackEl = document.getElementById('fallback');
+
+  // <pure>
+  const PRESETS = {
+    aurora: {
+      label: '极光渐变 Aurora',
+      src: `// 极光渐变 · Aurora
+// 两条沿 x 传播的正弦波带出一条会呼吸的极光带；u_time 让相位缓慢前移。
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_res;
+  vec2 p = uv * 2.0 - 1.0;
+  float t = u_time * 0.35;
+  float wave = sin(p.x * 2.2 + t + sin(p.y * 1.7 - t * 1.3) * 1.2);
+  float band = exp(-2.4 * abs(p.y + 0.30 - 0.26 * wave));
+  vec3 deep = vec3(0.02, 0.03, 0.09);
+  vec3 cyan = vec3(0.22, 0.74, 0.97);
+  vec3 violet = vec3(0.65, 0.55, 0.98);
+  vec3 pink = vec3(0.96, 0.45, 0.71);
+  vec3 hue = mix(cyan, mix(violet, pink, uv.x), 0.5 + 0.5 * sin(t + p.x));
+  vec3 col = deep + band * hue;
+  col += 0.10 * vec3(0.20, 0.80, 0.60) * exp(-7.0 * abs(p.y - 0.42 + 0.18 * wave));
+  gl_FragColor = vec4(col, 1.0);
+}`
+    },
+    plasma: {
+      label: '等离子体 Plasma',
+      src: `// 等离子体 · Plasma
+// 四列不同方向的行波叠加成标量场 v，再用余弦调色板映射为颜色。
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_res - 0.5;
+  vec2 p = uv * 4.0;
+  float t = u_time * 0.6;
+  float v = sin(p.x + t)
+          + sin(p.y * 1.3 - t * 0.8)
+          + sin((p.x + p.y) * 0.7 + t * 0.5)
+          + sin(length(p) * 2.4 - t * 1.7);
+  v *= 0.25;
+  vec3 col = 0.5 + 0.5 * cos(6.28318 * (v + vec3(0.0, 0.33, 0.67)));
+  gl_FragColor = vec4(col, 1.0);
+}`
+    },
+    mandelbrot: {
+      label: '曼德博 Mandelbrot',
+      src: `// 曼德博 · Mandelbrot
+// 逃逸时间着色：u_time 驱动一个缓慢的呼吸变焦，迭代上限固定 64，逐像素确定。
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_res - 0.5;
+  float breath = 0.5 - 0.5 * cos(u_time * 0.4);
+  float span = 1.35 - 0.65 * breath;
+  vec2 c = uv * span * vec2(1.35, 1.0) + vec2(-0.62, 0.0);
+  vec2 z = vec2(0.0);
+  float it = 0.0;
+  for (int i = 0; i < 64; i++) {
+    z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+    if (dot(z, z) > 4.0) break;
+    it += 1.0;
+  }
+  float m = it / 64.0;
+  vec3 col = mix(vec3(0.03, 0.05, 0.12), vec3(0.22, 0.74, 0.97), sqrt(m));
+  col = mix(col, vec3(0.96, 0.45, 0.71), smoothstep(0.5, 1.0, m) * 0.55);
+  gl_FragColor = vec4(col, 1.0);
+}`
+    }
+  };
+
+  // 包装头：3 行固定前缀（precision + 两个 uniform），用户代码从完整源码的第 4 行开始
+  const FRAG_HEADER = [
+    'precision highp float;',
+    'uniform vec2 u_res;',
+    'uniform float u_time;'
+  ];
+
+  // 全屏三角形（比矩形少一条接缝）：(-1,-1) (3,-1) (-1,3) 覆盖整个裁剪空间
+  const VERTEX_SRC = 'attribute vec2 a_pos;\nvoid main() {\n  gl_Position = vec4(a_pos, 0.0, 1.0);\n}\n';
+
+  // 片段源码组装：规范换行、去掉尾部空行、拼上头部并补尾换行（同一输入永远得到同一字符串）
+  function buildFragment(src) {
+    const body = String(src == null ? '' : src).replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    return FRAG_HEADER.join('\n') + '\n' + body + '\n';
+  }
+
+  // 驱动日志 → 用户代码行号：ANGLE 的 "ERROR: 0:7: ..." 行号含头部行，需减去 headerLines
+  function parseShaderLog(log, headerLines) {
+    const out = [];
+    for (const raw of String(log == null ? '' : log).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      const m = /^(?:ERROR|WARNING):\s*\d+:(\d+):\s*(.*)$/.exec(line);
+      if (!m) { out.push(line); continue; }
+      const full = parseInt(m[1], 10);
+      const user = full - headerLines;
+      out.push(user >= 1 ? '第 ' + user + ' 行：' + m[2].trim() : '头部第 ' + full + ' 行：' + m[2].trim());
+    }
+    return out.join('\n');
+  }
+
+  // 纯 JS SHA-256（UTF-8 → 64 位十六进制）：页面指纹与 Node 回归共用同一实现，可互为复核
+  function sha256Hex(str) {
+    const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const bytes = new TextEncoder().encode(str);
+    const l = bytes.length;
+    const total = ((l + 9 + 63) >> 6) << 6;
+    const buf = new Uint8Array(total);
+    buf.set(bytes);
+    buf[l] = 0x80;
+    const bits = l * 8;
+    buf[total - 4] = (bits >>> 24) & 0xff;
+    buf[total - 3] = (bits >>> 16) & 0xff;
+    buf[total - 2] = (bits >>> 8) & 0xff;
+    buf[total - 1] = bits & 0xff;
+    const w = new Uint32Array(64);
+    for (let off = 0; off < total; off += 64) {
+      for (let i = 0; i < 16; i++) {
+        const j = off + i * 4;
+        w[i] = ((buf[j] << 24) | (buf[j + 1] << 16) | (buf[j + 2] << 8) | buf[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+  }
+  // </pure>
+
+  const PERIOD = 12; // 播放循环周期（秒）：u_time ∈ [0, PERIOD)
+  let gl = null;
+  try {
+    gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false })
+      || canvas.getContext('experimental-webgl');
+  } catch (e) { gl = null; }
+
+  let program = null;      // 当前链接成功的程序；编译失败时保留上一帧
+  let resLoc = null;
+  let timeLoc = null;
+  let buffer = null;
+  let playing = false;
+  let currentTime = parseFloat(tEl.value) || 0;
+  let lastStamp = 0;
+
+  function setStatus(kind, text) {
+    statusEl.className = 'status ' + kind;
+    statusEl.textContent = text;
+  }
+
+  function updateFp(src) {
+    const full = buildFragment(src);
+    const hash = sha256Hex(full);
+    fpEl.innerHTML = `源码指纹 sha256 <b>${hash.slice(0, 12)}…</b> · ${full.length} 字符（编译的完整 GLSL）`;
+    fpEl.title = hash;
+    return full;
+  }
+
+  function buildProgram(src) {
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, VERTEX_SRC);
+    gl.compileShader(vs);
+    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+      const msg = parseShaderLog(gl.getShaderInfoLog(vs) || '', 0);
+      gl.deleteShader(vs);
+      return { err: '顶点着色器编译失败：\n' + msg };
+    }
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, buildFragment(src));
+    gl.compileShader(fs);
+    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+      const msg = parseShaderLog(gl.getShaderInfoLog(fs) || '', FRAG_HEADER.length);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return { err: '片元着色器编译失败：\n' + msg };
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const log = (gl.getProgramInfoLog(prog) || '').trim();
+      gl.deleteProgram(prog);
+      return { err: '着色器链接失败：\n' + (log || '（无日志）') };
+    }
+    return { prog };
+  }
+
+  function draw() {
+    if (!gl || !program) return;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(program);
+    gl.uniform2f(resLoc, canvas.width, canvas.height);
+    gl.uniform1f(timeLoc, currentTime);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function compileAndDraw() {
+    const src = codeEl.value;
+    const full = updateFp(src);
+    if (!gl) {
+      setStatus('err', '当前浏览器 / 环境不支持 WebGL，无法编译着色器。源码仍可编辑与复制。');
+      return;
+    }
+    const res = buildProgram(src);
+    if (res.err) {
+      setStatus('err', res.err);
+      return;
+    }
+    if (program) gl.deleteProgram(program);
+    program = res.prog;
+    gl.useProgram(program);
+    resLoc = gl.getUniformLocation(program, 'u_res');
+    timeLoc = gl.getUniformLocation(program, 'u_time');
+    if (!buffer) {
+      buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      // 全屏三角形：(-1,-1) (3,-1) (-1,3) 覆盖整个裁剪空间，少一条接缝
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    } else {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    }
+    const aPos = gl.getAttribLocation(program, 'a_pos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    draw();
+    setStatus('ok', `✓ 编译通过 · WebGL1 · ${canvas.width}×${canvas.height} · 完整源码 ${full.length} 字符`);
+  }
+
+  function setPlaying(next) {
+    playing = next;
+    lastStamp = 0;
+    playBtn.textContent = playing ? '⏸ 暂停' : '▶ 播放';
+  }
+
+  function tick(stamp) {
+    if (playing && program) {
+      if (!lastStamp) lastStamp = stamp;
+      currentTime = (currentTime + (stamp - lastStamp) / 1000) % PERIOD;
+      lastStamp = stamp;
+      tEl.value = currentTime.toFixed(2);
+      tOut.textContent = currentTime.toFixed(2);
+      draw();
+    } else {
+      lastStamp = 0;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('run').addEventListener('click', compileAndDraw);
+  presetEl.addEventListener('change', () => {
+    codeEl.value = PRESETS[presetEl.value].src;
+    codeEl.scrollTop = 0;
+    compileAndDraw();
+  });
+  tEl.addEventListener('input', () => {
+    setPlaying(false);
+    currentTime = parseFloat(tEl.value) || 0;
+    tOut.textContent = currentTime.toFixed(2);
+    draw();
+  });
+  playBtn.addEventListener('click', () => setPlaying(!playing));
+  let debounce = 0;
+  codeEl.addEventListener('input', () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(compileAndDraw, 350);
+  });
+  codeEl.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      compileAndDraw();
+    }
+  });
+
+  document.getElementById('download').addEventListener('click', () => {
+    if (!program) {
+      setStatus('err', '当前没有可导出的画面：请先让着色器编译通过。');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `code2shader-${presetEl.value}-t${currentTime.toFixed(2)}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(codeEl.value);
+      copyBtn.textContent = '已复制 ✓';
+      setTimeout(() => { copyBtn.textContent = '复制 GLSL'; }, 1200);
+    } catch (e) {
+      setStatus('err', '复制失败（需要 https 或 localhost 环境）。');
+    }
+  });
+
+  codeEl.value = PRESETS[presetEl.value].src;
+  tOut.textContent = Number(tEl.value).toFixed(2);
+  if (!gl) fallbackEl.hidden = false;
+  compileAndDraw();
+  setPlaying(true);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

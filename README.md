@@ -2,7 +2,7 @@
 
 **代码即通用中间表示 —— Code as the universal intermediate representation.**
 
-视频 · 3D/CAD · 音乐 · 矢量图 · UI —— 用程序描述，用程序生成，用程序验证。
+视频 · 3D/CAD · 音乐 · 矢量图 · UI · 着色器 —— 用程序描述，用程序生成，用程序验证。
 
 [在线演示](https://hhxpoint.github.io/code-to-anything/) · [宣言](docs/manifesto.md) · [前沿全景](docs/landscape.md) · [分类学](docs/taxonomy.md) · [路线图](docs/roadmap.md) · [每日日志](docs/journal/)
 
@@ -28,6 +28,7 @@
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → 离线合成 WAV；步进网格与代码双向同步；`transpose` 移调同步反映到音频与 ABC 乐谱；工程可与 JSON 往返 | [demos/code2music](demos/code2music/) |
 | **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报；页面内纯 JS SHA-256 内容指纹，Node 回归锁定同一值（浏览器与 Node 逐字节一致） | [demos/code2svg](demos/code2svg/) |
 | **code2ui** | 代码 → 界面 | 声明式 UI DSL（卡片 / 行 / 统计 / 进度条 / 表单）经纯函数编译为语义化 HTML，`token` 覆盖主题令牌，预览即导出；DSL ⇄ JSON AST 往返；`buildPrompt()` 生成可喂给 LLM 的组件库提示词 | [demos/code2ui](demos/code2ui/) |
+| **code2shader** | 代码 → 着色器 | GLSL 片段着色器（`u_res` / `u_time`）经 WebGL 编译为逐像素画面，`pixel = f(code, t)`；编译错误行号映射回用户代码，源码指纹 sha256 由 Node 回归锁定；3 个预设，导出 PNG | [demos/code2shader](demos/code2shader/) |
 
 每个 demo 都是一个 `index.html`：改代码 → 立即重渲染 → 导出产物。渲染是 `f(code, t)` 的纯函数，同样的输入永远得到同样的输出。
 
@@ -45,7 +46,7 @@ python -m http.server 8000
 
 ## 验证
 
-零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` / `recordFrame` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算、关键帧绘图指令流与错误用例）：
+零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` / `recordFrame` / `buildFragment` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算、关键帧绘图指令流与错误用例）：
 
 ```bash
 node tools/check.mjs
@@ -63,10 +64,11 @@ code-to-anything/
 │   ├── code23d/              # 代码 → 3D/CAD（Three.js + STL 导出）
 │   ├── code2music/           # 代码 → 音频（OfflineAudioContext + ABC 乐谱 + WAV）
 │   ├── code2svg/             # 代码 → 矢量图（流场生成 SVG）
-│   └── code2ui/              # 代码 → 界面（声明式 UI DSL 编译为 HTML）
+│   ├── code2ui/              # 代码 → 界面（声明式 UI DSL 编译为 HTML）
+│   └── code2shader/          # 代码 → 着色器（GLSL 片段 + WebGL 逐像素画面）
 ├── docs/
 │   ├── manifesto.md          # 宣言：为什么 code 是通用中间表示
-│   ├── landscape.md          # 前沿全景：code→video / 3D / SVG / music / UI
+│   ├── landscape.md          # 前沿全景：code→video / 3D / SVG / music / UI / shader
 │   ├── taxonomy.md           # 分类学：输出模态 × 表示 × 运行时 × 验证回路
 │   ├── roadmap.md            # 路线图
 │   └── journal/              # 每日研究日志（YYYY-MM-DD.md）

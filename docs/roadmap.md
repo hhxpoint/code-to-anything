@@ -25,6 +25,7 @@
 - [ ] Code2Video 的 MMMC 子集复现笔记：从 Planner 提示词到 Critic 评审的完整拆解。
 - [ ] CAD-Coder / BenchCAD 的「执行验证」数据管道设计文档：如何自动判断一段 CadQuery 代码是否产出合法实体。
 - [ ] 新模态试水：code→shader（GLSL 片段做 2D 视觉效果）、code→图表动画。
+  - [x] 2026-12-31：code2shader demo——GLSL 片段着色器（`u_res` / `u_time`）经 WebGL1 编译为逐像素画面，3 个确定性预设、编译日志行号映射回用户代码、源码指纹回归锁定（[`demos/code2shader`](../demos/code2shader/)，门禁 310 项）。
 
 ## v1.0 — agent 流水线参考实现（择机）
 

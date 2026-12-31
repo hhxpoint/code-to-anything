@@ -41,6 +41,7 @@ export function runRegressions(check) {
   regressVideo(check);
   regress3d(check);
   regressSvg(check);
+  regressShader(check);
 }
 
 function regressMusic(check) {
@@ -892,5 +893,85 @@ function regressSvg(check) {
   check(
     sha256(lock) === 'e68fd6a4b4549c0267591d3fad1aacf0e59839e061d3286f3cefb88084b251d3',
     W, 'code2svg 确定性哈希偏离基准'
+  );
+}
+
+function regressShader(check) {
+  const W = 'regress/code2shader';
+  const s = loadPure('demos/code2shader/index.html', [
+    'PRESETS', 'FRAG_HEADER', 'VERTEX_SRC', 'buildFragment', 'parseShaderLog', 'sha256Hex'
+  ]);
+
+  // 预设：三个，各有中文 label 与 GLSL 源码；源码自带 main 与 gl_FragColor，不重复声明 precision / uniform
+  const names = Object.keys(s.PRESETS);
+  check(names.join(',') === 'aurora,plasma,mandelbrot', W, `预设集合偏离基准：${names.join(',')}`);
+  check(
+    names.every((k) => typeof s.PRESETS[k].label === 'string' && s.PRESETS[k].label.length > 0 &&
+      /void\s+main\s*\(/.test(s.PRESETS[k].src) && s.PRESETS[k].src.includes('gl_FragColor') &&
+      !/^\s*(precision|uniform)\b/m.test(s.PRESETS[k].src)),
+    W, '预设应有 label、包含 void main 与 gl_FragColor，且不重复声明 precision / uniform'
+  );
+
+  // 头部与包装：固定 3 行（precision + 两个 uniform），buildFragment 统一规范换行并补尾换行
+  check(
+    JSON.stringify(s.FRAG_HEADER) === JSON.stringify(['precision highp float;', 'uniform vec2 u_res;', 'uniform float u_time;']) &&
+    s.VERTEX_SRC.includes('attribute vec2 a_pos') && s.VERTEX_SRC.includes('gl_Position'),
+    W, 'FRAG_HEADER / VERTEX_SRC 偏离基准'
+  );
+  const wrapped = s.buildFragment(s.PRESETS.aurora.src);
+  check(
+    wrapped.startsWith('precision highp float;\nuniform vec2 u_res;\nuniform float u_time;\n') &&
+    wrapped.endsWith(s.PRESETS.aurora.src.trimEnd() + '\n') &&
+    s.buildFragment('void main() {}\r\n') === s.FRAG_HEADER.join('\n') + '\nvoid main() {}\n' &&
+    s.buildFragment('void main() {}\n\n\n') === s.FRAG_HEADER.join('\n') + '\nvoid main() {}\n' &&
+    s.buildFragment('') === s.FRAG_HEADER.join('\n') + '\n\n',
+    W, 'buildFragment 头部 / 换行规范化错误'
+  );
+
+  // 驱动日志 → 用户行号（头部 3 行被减去）；警告同映射；头部自身的问题报「头部第 N 行」；无法解析的行原样保留
+  check(
+    s.parseShaderLog('', 3) === '' && s.parseShaderLog(null, 3) === '' && s.parseShaderLog('  \n\n ', 3) === '' &&
+    s.parseShaderLog("ERROR: 0:7: 'foo' : undeclared identifier\n", 3) === "第 4 行：'foo' : undeclared identifier" &&
+    s.parseShaderLog("ERROR: 0:4: syntax error\nERROR: 0:9: 'uv' : undeclared identifier", 3) ===
+      "第 1 行：syntax error\n第 6 行：'uv' : undeclared identifier" &&
+    s.parseShaderLog('ERROR: 0:2: bad header', 3) === '头部第 2 行：bad header' &&
+    s.parseShaderLog('WARNING: 0:5: lowp overflow', 3) === '第 2 行：lowp overflow' &&
+    s.parseShaderLog('something odd\n\n  ERROR: 0:13: last line  ', 3) === 'something odd\n第 10 行：last line' &&
+    s.parseShaderLog('ERROR: 0:2: no header offset', 0) === '第 2 行：no header offset',
+    W, 'parseShaderLog 行号映射 / 回退错误'
+  );
+
+  // 页面内纯 JS SHA-256 与 Node crypto 一致（标准向量 + 默认完整片段源码）
+  check(
+    s.sha256Hex('') === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' &&
+    s.sha256Hex('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' &&
+    s.sha256Hex(wrapped) === sha256(wrapped) &&
+    s.sha256Hex('着色器 → 像素') === sha256('着色器 → 像素'),
+    W, 'sha256Hex 与 Node crypto 不一致'
+  );
+
+  // 确定性：同输入重复组装逐字节一致；每个预设的完整片段源码（含头部）单独锁定 + 组合锁
+  const full = {};
+  for (const k of names) full[k] = s.buildFragment(s.PRESETS[k].src);
+  check(
+    s.buildFragment(s.PRESETS.aurora.src) === full.aurora &&
+    full.aurora !== full.plasma && full.plasma !== full.mandelbrot,
+    W, '同输入重复组装不一致或不同预设源码相同'
+  );
+  check(
+    sha256(full.aurora) === 'b0939ab6a5770dcf987dc064aeec5213c46a3fc4a8edfce432b72fc826172e31' &&
+    sha256(full.plasma) === '98d69763c4fd28c2383852ce7448e08740e43afc18328d9c8cbe3ac49f974583' &&
+    sha256(full.mandelbrot) === '030fe30bb4eb7106fb0eb4f452597888927859490dc0124413e41482187fc7dd',
+    W, '预设完整片段源码哈希偏离基准'
+  );
+  const lockFragment = JSON.stringify({
+    aurora: sha256(full.aurora),
+    plasma: sha256(full.plasma),
+    mandelbrot: sha256(full.mandelbrot),
+    len: names.map((k) => full[k].length)
+  });
+  check(
+    sha256(lockFragment) === '8a5f514cd79e1022674ec2027dd2541611955ec6ecf2651e743eabd1e6e1afe4',
+    W, 'code2shader 片段源码组合哈希偏离基准'
   );
 }
