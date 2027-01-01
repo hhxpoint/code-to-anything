@@ -822,7 +822,7 @@ function regress3d(check) {
 
 function regressSvg(check) {
   const W = 'regress/code2svg';
-  const s = loadPure('demos/code2svg/index.html', ['W', 'H', 'PALETTES', 'generateSVG', 'sha256Hex']);
+  const s = loadPure('demos/code2svg/index.html', ['W', 'H', 'PALETTES', 'BRUSHES', 'generateSVG', 'sha256Hex']);
 
   // 画布尺寸与配色表
   check(s.W === 900 && s.H === 1200, W, `画布尺寸偏离基准：${s.W}x${s.H}`);
@@ -893,6 +893,83 @@ function regressSvg(check) {
   check(
     sha256(lock) === 'e68fd6a4b4549c0267591d3fad1aacf0e59839e061d3286f3cefb88084b251d3',
     W, 'code2svg 确定性哈希偏离基准'
+  );
+
+  // 笔触即程序：三支纯函数笔触 marks(pts, w, op, color) → SVG 元素串
+  const bnames = Object.keys(s.BRUSHES);
+  check(
+    bnames.join(',') === 'line,ribbon,bead' &&
+    bnames.every((k) => typeof s.BRUSHES[k].label === 'string' && s.BRUSHES[k].label.length > 0 &&
+      typeof s.BRUSHES[k].marks === 'function'),
+    W, `笔触集合偏离基准：${bnames.join(',')}`
+  );
+  check(
+    s.BRUSHES.line.marks([[0, 0], [10, 10]], 1, 0.5, '#fff') ===
+      '<path d="M0.0 0.0L10.0 10.0" fill="none" stroke="#fff" stroke-width="1.00" stroke-opacity="0.50" stroke-linecap="round"/>' &&
+    s.BRUSHES.ribbon.marks([[0, 0], [10, 10]], 1, 0.5, '#fff') ===
+      '<path d="M-0.1 0.1L9.9 10.1L10.1 9.9L0.1 -0.1Z" fill="#fff" fill-opacity="0.50" stroke="none"/>' &&
+    s.BRUSHES.bead.marks([[0, 0], [10, 10], [20, 20]], 1, 0.5, '#fff') ===
+      '<circle cx="0.0" cy="0.0" r="1.05" fill="#fff" fill-opacity="0.50"/><circle cx="20.0" cy="20.0" r="1.05" fill="#fff" fill-opacity="0.50"/>',
+    W, '笔触 marks 纯函数输出偏离基准'
+  );
+
+  // 未知笔触回退 line（与默认输出逐字节一致）
+  check(s.generateSVG(20261213, 'aurora', 280, 'nope') === def, W, '未知笔触应回退 line');
+
+  // 飘带 / 点彩：确定性、互不相同、无坏值、结构与标题
+  const ribbon = s.generateSVG(20261213, 'aurora', 280, 'ribbon');
+  const bead = s.generateSVG(20261213, 'aurora', 280, 'bead');
+  check(
+    s.generateSVG(20261213, 'aurora', 280, 'ribbon') === ribbon &&
+    s.generateSVG(20261213, 'aurora', 280, 'bead') === bead &&
+    ribbon !== def && bead !== def && ribbon !== bead,
+    W, '飘带 / 点彩重复生成应一致且互不相同'
+  );
+  check(
+    !/NaN|undefined|Infinity/.test(ribbon) && !/NaN|undefined|Infinity/.test(bead) &&
+    ribbon.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200"') &&
+    ribbon.trimEnd().endsWith('</svg>') && bead.trimEnd().endsWith('</svg>'),
+    W, '飘带 / 点彩输出结构或数值异常'
+  );
+  check(
+    (ribbon.match(/<path /g) || []).length === 280 && ribbon.includes('Z" fill="#') &&
+    (bead.match(/<path /g) || []).length === 0 &&
+    (bead.match(/<circle cx="[^"]+" cy="[^"]+" r="[^"]+" fill="#/g) || []).length > 280 &&
+    def.includes('280 strokes</text>') && ribbon.includes('280 strokes · ribbon</text>') &&
+    bead.includes('280 strokes · bead</text>'),
+    W, '飘带 / 点彩的标记类型、数量或标题文案偏离基准'
+  );
+
+  // 同一轨迹换落墨：line 的第一条流线起点 = bead 的第一粒点（同一种子轨迹不变）
+  const startLine = /<path d="M([\d.-]+) ([\d.-]+)L/.exec(def);
+  const startBead = /<circle cx="([\d.-]+)" cy="([\d.-]+)" r="[\d.-]+" fill="#/.exec(bead);
+  check(
+    !!startLine && !!startBead && startLine[1] === startBead[1] && startLine[2] === startBead[2] &&
+    startLine[1] === '102.7' && startLine[2] === '670.5',
+    W, '换笔触后首条轨迹起点应保持一致（同一种子轨迹不变）'
+  );
+
+  // 页面内 sha256Hex 对非默认笔触输出同样与 Node crypto 一致
+  check(
+    s.sha256Hex(ribbon) === sha256(ribbon) && s.sha256Hex(bead) === sha256(bead),
+    W, 'sha256Hex 与 Node crypto 不一致（飘带 / 点彩）'
+  );
+
+  // 笔触输出哈希锁 + 三笔触组合锁
+  check(
+    sha256(ribbon) === '4c99629edecc9e24812733dc3a2805b149f9f212afbb8d598635fed6d8c77fb8' &&
+    sha256(bead) === 'a430a084a138324b10321daea4e0ff66aaab4778c4863b29b7c74af06e34d8a7',
+    W, '飘带 / 点彩输出哈希偏离基准'
+  );
+  const lockBrush = JSON.stringify({
+    line: sha256(def),
+    ribbon: sha256(ribbon),
+    bead: sha256(bead),
+    len: [def.length, ribbon.length, bead.length]
+  });
+  check(
+    sha256(lockBrush) === '54e72b4ebc0fe41a66fc31da3bdd42c3c146f8ab9a225f64523a7375af78a564',
+    W, 'code2svg 三笔触组合哈希偏离基准'
   );
 }
 

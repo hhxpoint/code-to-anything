@@ -45,7 +45,7 @@
 4. **人类盲评**：Code2Video 对代理粒度、物理模拟、提示增强三因素做了盲测人类评估。
 5. **下游 / 物理验证**：产物进入真实下游流程仍可靠。PhysCAD 让生成的 CadQuery 模型经过体网格与静态有限元分析，用求解器收敛、安全系数与位移限值（Strict Static Pass）判定是否可用——它不严格位于 1–4 的线性阶梯上（更接近与它们正交的一层），但把「程序正确」推进到「物理可用」。
 
-本仓库的 demo 目前处在第 1–2 层之间（编译错误会显示、渲染结果肉眼可查；code23d 的网格质检——水密 / 退化面（忽略并计数）/ 非流形诊断（重复面 vs 真非流形边 + 首个坐标）/ 体积 / 表面积 / 质量估算 / 重心 / 按高度 8 层质量分布与重心高度——已把「几何合法 + 初步物理量 + 局部证据」机器化，Code2Object 的发现「高保真既不保证干净拓扑，也不保证可靠语义编辑」正说明这一层需要独立度量，JunctionAgent 的「IoU / Chamfer 看不见接缝错误、要逐接缝给证据」进一步说明全局分数之外还需要指向盲区的局部证据，CADre 让前沿 LLM 写程序去「量」CAD 几何则说明程序化的局部证据比给模型加一个 3D 模态更划算；code2video 的关键帧帧指令序列哈希把预设渲染的绘图调用流机器化；code2svg 的页面内纯 JS SHA-256 内容指纹与 Node 回归锁定同一值，浏览器与 Node 对同一输入生成逐字节一致的 SVG；code2shader 把编译反馈（驱动日志行号映射回用户代码行）与源码指纹回归用于 GLSL 片段着色器），roadmap 中计划补充自动化截图比对（渲染差分）。
+本仓库的 demo 目前处在第 1–2 层之间（编译错误会显示、渲染结果肉眼可查；code23d 的网格质检——水密 / 退化面（忽略并计数）/ 非流形诊断（重复面 vs 真非流形边 + 首个坐标）/ 体积 / 表面积 / 质量估算 / 重心 / 按高度 8 层质量分布与重心高度——已把「几何合法 + 初步物理量 + 局部证据」机器化，Code2Object 的发现「高保真既不保证干净拓扑，也不保证可靠语义编辑」正说明这一层需要独立度量，JunctionAgent 的「IoU / Chamfer 看不见接缝错误、要逐接缝给证据」进一步说明全局分数之外还需要指向盲区的局部证据，CADre 让前沿 LLM 写程序去「量」CAD 几何则说明程序化的局部证据比给模型加一个 3D 模态更划算；code2video 的关键帧帧指令序列哈希把预设渲染的绘图调用流机器化；code2svg 的页面内纯 JS SHA-256 内容指纹与 Node 回归锁定同一值，浏览器与 Node 对同一输入生成逐字节一致的 SVG，三支纯函数笔触（line / ribbon / bead）在同一轨迹上只换落墨、各自哈希锁定；code2shader 把编译反馈（驱动日志行号映射回用户代码行）与源码指纹回归用于 GLSL 片段着色器），roadmap 中计划补充自动化截图比对（渲染差分）。
 
 ## 定位表：本仓库与前沿工作
 
@@ -64,6 +64,7 @@
 | ProxyAnything | 视频 / 世界模型（代理合成） | Video-to-Proxy 模型 + 代码渲染代理（含 Three.js） | 冻结视频生成器 + 渲染器 | Core150 相对深度误差 −45.3%；50 个未见 Three.js 场景零样本：相机方向 99.2% / 语义编辑 87.8% |
 | Code2World2Action（Coding-WAM） | 机器人动作（经世界模型） | 场景物理孪生 + 任务程序 + twin video | 编码智能体 + WAM | 孪生内代码试错与物理验证；RoboTwin 2.0 7 个未见过任务 61.6%（人类视频 54.6%）；真机 24/30 |
 | PixelWorld | 视频（像素编程） | 纯 Python 程序：计算动力学并直接输出 RGB 帧 | LLM 写代码并执行（无物理引擎 / 3D 渲染器 / 扩散模型） | 9 个基准主指标超扩散与混合基线；成本低于商业视频 API；物理一致性 |
+| Video-as-Code（VaC） | 视频（视频 → 代码压缩） | 编码智能体写的 3D 场景程序 + 连续场景参数 + 神经纹理 / 共享神经着色器 | 编码智能体 + 可微渲染器（两级优化） | UVG / HEVC-B 0.010–0.015 bpp 下 LPIPS / DISTS / FID 最低，PSNR +3.48–4.14 dB |
 | Beating Neural Nets with Code（Heuristic Learning） | 图像 / 控制 / 棋类（代码即策略） | 纯 Python / C++ 程序（无神经网络、无梯度下降） | 编码智能体（GPT-6.2/6.3 Astra max）改写代码 + 本地评测 | 标准集实测：ImageNet-1K 66.0% top-1（超 AlexNet）/ Atari 104 + MuJoCo 11 / 围棋对 Pachi 500 75% / CIFAR-100 72.07%（超 ResNet-20）；四项视觉任务 CNN 仍胜 |
 | CAD-Coder | CAD | CadQuery | 本地 Python | 执行（VSR） |
 | BenchCAD | CAD | CadQuery | 本地 Python | 执行验证的数据集本身 |
@@ -85,7 +86,9 @@
 | F³SVG | SVG | SVG 代码 + 检索记忆（Panoramic / Spotlight） | 冻结自回归解码器 + 记忆模块 | 渲染（MMSVGBench 质量指标） |
 | 结构视觉程序综合综述（TVCG） | SVG/矢量图 | 结构化视觉程序 | 综述：生成/重建/编辑/动画 | 指标能力盘点 + 最低报告标准 |
 | FudeScript | 矢量图（绘图语言） | 程序化画笔（brush = 短程序，path → marks）+ 图即程序 | 封闭 JS 语法解释器（浏览器 / npm 库） | 重画逐像素一致（原环境 23/23、浏览器 22/23）；程序体积比 PNG 小 19–243× |
+| DreamDraw v40 | 矢量图（文生 SVG） | 无序 path token 集合（rectified flow，420M Transformer） | 开放权重 + 推理代码（GitHub / HuggingFace） | MMSVG-Bench 清晰率 32% vs OmniSVG-8B 15%；12 人盲测 86–89% 偏好（图标 54% 无偏好） |
 | ShaderArt | Shader（图像 → GLSL） | GLSL 片段 + ShadeSet（18 万 shader 与渲染对） | Qwen2.5-VL-7B + LoRA + GRPO（render-and-compare CLIP 奖励） | 渲染反馈进训练；CLIP 距离 −61.1%、逐像素 L1 −30.7% vs GPT-5.5 |
+| MatDuet | Shader / 程序化材质 | 可执行 Blender 程序化材质（结构与参数均可编辑） | 编码智能体 + 可微渲染器 + 微调视频生成器（虚拟测角反射仪） | 离散程序修订与连续参数拟合交替；LPIPS −9.3–26.1% vs 各数据集最强基线 |
 | OpenUI | UI / 交互消息 | OpenUI Lang（组件库 + 类型契约） | 多前端运行时 + 聊天平台 | 组件白名单约束 + 流式渲染 |
 | OpenAI Intelligent UI | UI | 类 MDX：Markdown + JSX 原语 + JS | 服务端编译器 + 客户端沙箱 + 原生渲染器 | 沙箱隔离 + 流式可交互 |
 | OGen | UI | 设计系统本体（知识图谱）+ 组件注册表 + 受约束规格 | 端侧小模型 + 渲染运行时 | 本体确定性骨架 + 注册表校验 + 显式回退 |
@@ -101,7 +104,7 @@
 | **code2video（本仓库）** | 视频 | 逐帧函数（时间轴 DSL） | 浏览器 | 确定性渲染 + 关键帧帧指令序列 sha256 回归（记录式假 ctx）+ 肉眼核对 |
 | **code23d（本仓库）** | CAD | 参数化 JS + Three.js | 浏览器 | 重建无错 + 确定性物理质检（水密 / 退化面忽略并计数 / 非流形诊断（重复面 vs 真非流形边 + 首个坐标）/ 体积 / 表面积 / 重心 / PLA 质量估算 / 按高度 8 层质量分布 + 重心高度）+ STL 导出；默认花瓶（中空闭合旋转体）与齿轮都是水密实体 |
 | **code2music（本仓库）** | 音频 | 16 步 pattern DSL + 工程 JSON | 浏览器 | 离线确定性渲染（采样一致）+ JSON 往返 |
-| **code2svg（本仓库）** | 矢量图 | 种子化流场直接生成 SVG + 页面内纯 JS sha256 指纹 | 浏览器 | SVG 结构断言 + 内容哈希锁定（Node 与浏览器逐字节一致） |
+| **code2svg（本仓库）** | 矢量图 | 种子化流场直接生成 SVG + 三支纯函数笔触（line / ribbon / bead：marks(pts, w, op, color) → SVG 元素）+ 页面内纯 JS sha256 指纹 | 浏览器 | SVG 结构断言 + 三笔触内容哈希锁定（Node 与浏览器逐字节一致）+ 同轨迹换笔触不变量 |
 | **code2ui（本仓库）** | UI | 声明式 UI DSL + 令牌覆盖 + 组件库提示词 | 浏览器 | 编译期校验 + 零脚本 HTML 哈希回归 |
 | **code2shader（本仓库）** | Shader | GLSL 片段（u_res / u_time）+ 统一头部 | 浏览器 WebGL1（固定 640×640 画布） | 编译状态 + 驱动日志行号映射回用户代码 + 源码指纹 sha256 回归锁定 |
 

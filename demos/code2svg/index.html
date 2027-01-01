@@ -138,9 +138,17 @@
         </select>
         <button id="regen" class="primary" style="margin-left:auto">重新生成</button>
       </div>
+      <div class="row">
+        <label for="brush">笔触</label>
+        <select id="brush">
+          <option value="line">Line（线条）</option>
+          <option value="ribbon">Ribbon（飘带）</option>
+          <option value="bead">Bead（点彩）</option>
+        </select>
+      </div>
     </div>
     <div class="hint">
-      同一个种子永远生成同一张图：<code>svg = f(seed, palette, count)</code>。右侧预览就是下面这段 SVG 代码渲染的结果——<b>矢量图不是图片，是可编辑的代码</b>。内容指纹由页面内的纯 JS SHA-256 现算，Node 回归锁定同一个值——浏览器与 Node 逐字节一致。
+      同一个种子永远生成同一张图：<code>svg = f(seed, palette, count, brush)</code>。右侧预览就是下面这段 SVG 代码渲染的结果——<b>矢量图不是图片，是可编辑的代码</b>。三支笔触（line / ribbon / bead）都是 <code>&lt;pure&gt;</code> 块里的纯函数 <code>marks(pts, w, op, color) → SVG 元素</code>：同一种子下轨迹完全相同，换笔触只换「如何落墨」。内容指纹由页面内的纯 JS SHA-256 现算，Node 回归锁定同一个值——浏览器与 Node 逐字节一致。
     </div>
     <div class="fp" id="fp"></div>
     <pre id="src"></pre>
@@ -158,6 +166,7 @@
   const countEl = document.getElementById('count');
   const countOut = document.getElementById('countOut');
   const paletteEl = document.getElementById('palette');
+  const brushEl = document.getElementById('brush');
   const artEl = document.getElementById('art');
   const srcEl = document.getElementById('src');
   const fpEl = document.getElementById('fp');
@@ -198,8 +207,58 @@
     };
   }
 
-  function generateSVG(seed, paletteKey, count) {
+  // 笔触即程序：每支笔刷都是纯函数 marks(pts, w, op, color) → SVG 元素串。
+  // 轨迹 pts 由种子唯一决定；换笔触只换「如何落墨」，同一粒子的轨迹完全相同。
+  const BRUSHES = {
+    line: {
+      label: '线条 Line',
+      marks(pts, w, op, color) {
+        let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+        for (let k = 1; k < pts.length; k++) d += `L${pts[k][0].toFixed(1)} ${pts[k][1].toFixed(1)}`;
+        return `<path d="${d}" fill="none" stroke="${color}" ` +
+          `stroke-width="${w.toFixed(2)}" ` +
+          `stroke-opacity="${op.toFixed(2)}" stroke-linecap="round"/>`;
+      }
+    },
+    ribbon: {
+      label: '飘带 Ribbon',
+      marks(pts, w, op, color) {
+        const m = pts.length;
+        const left = [], right = [];
+        for (let k = 0; k < m; k++) {
+          const p0 = pts[k > 0 ? k - 1 : 0], p1 = pts[k < m - 1 ? k + 1 : m - 1];
+          let tx = p1[0] - p0[0], ty = p1[1] - p0[1];
+          const len = Math.hypot(tx, ty);
+          if (len > 0) { tx /= len; ty /= len; } else { tx = 1; ty = 0; }
+          const s = m > 1 ? k / (m - 1) : 0.5;
+          const hw = w * 1.55 * Math.pow(Math.sin(Math.PI * s), 0.8) + 0.12; // 两端收锋
+          left.push([pts[k][0] - ty * hw, pts[k][1] + tx * hw]);
+          right.push([pts[k][0] + ty * hw, pts[k][1] - tx * hw]);
+        }
+        const ring = left.concat(right.reverse());
+        let d = `M${ring[0][0].toFixed(1)} ${ring[0][1].toFixed(1)}`;
+        for (let k = 1; k < ring.length; k++) d += `L${ring[k][0].toFixed(1)} ${ring[k][1].toFixed(1)}`;
+        return `<path d="${d}Z" fill="${color}" fill-opacity="${op.toFixed(2)}" stroke="none"/>`;
+      }
+    },
+    bead: {
+      label: '点彩 Bead',
+      marks(pts, w, op, color) {
+        const step = Math.max(2, Math.round(pts.length / 14));
+        let out = '';
+        for (let k = 0; k < pts.length; k += step) {
+          out += `<circle cx="${pts[k][0].toFixed(1)}" cy="${pts[k][1].toFixed(1)}" ` +
+            `r="${(w * 0.85 + 0.2).toFixed(2)}" fill="${color}" fill-opacity="${op.toFixed(2)}"/>`;
+        }
+        return out;
+      }
+    }
+  };
+
+  function generateSVG(seed, paletteKey, count, brushKey) {
     const pal = PALETTES[paletteKey] || PALETTES.aurora;
+    const bk = BRUSHES[brushKey] ? brushKey : 'line';
+    const brush = BRUSHES[bk];
     const R = mulberry32(seed >>> 0);
     const parts = [];
 
@@ -233,14 +292,14 @@
       );
     }
 
-    // 流场线条
+    // 流场轨迹：同一种子下与笔触无关（pts 只由种子与轨迹步进决定）
     for (let i = 0; i < count; i++) {
       let x = R() * W;
       let y = R() * H;
       let a = R() * Math.PI * 2;
       const color = pal.strokes[(R() * pal.strokes.length) | 0];
       const n = 26 + (R() * 70) | 0;
-      let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+      const pts = [[x, y]];
 
       for (let s = 0; s < n; s++) {
         a = Math.sin(x * 0.0045 + seed * 0.11) * 1.6
@@ -249,14 +308,13 @@
         x += Math.cos(a) * 4.2;
         y += Math.sin(a) * 4.2;
         if (x < -40 || x > W + 40 || y < -40 || y > H + 40) break;
-        d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
+        pts.push([x, y]);
       }
 
-      parts.push(
-        `<path d="${d}" fill="none" stroke="${color}" ` +
-        `stroke-width="${(0.5 + R() * 1.7).toFixed(2)}" ` +
-        `stroke-opacity="${(0.14 + R() * 0.5).toFixed(2)}" stroke-linecap="round"/>`
-      );
+      // 随机数消耗顺序与旧版一致：宽、透明度在轨迹之后取，换笔触不改变轨迹
+      const w = 0.5 + R() * 1.7;
+      const op = 0.14 + R() * 0.5;
+      parts.push(brush.marks(pts, w, op, color));
     }
 
     // 边框 + 标题
@@ -269,7 +327,8 @@
     );
     parts.push(
       `<text x="54" y="${H - 56}" fill="${pal.sub}" font-family="ui-monospace, Consolas, monospace" ` +
-      `font-size="16" letter-spacing="3">seed ${seed} · ${paletteKey} · ${count} strokes</text>`
+      `font-size="16" letter-spacing="3">seed ${seed} · ${paletteKey} · ${count} strokes` +
+      (bk === 'line' ? '' : ` · ${bk}`) + `</text>`
     );
     parts.push(
       `<text x="54" y="${H - 30}" fill="${pal.sub}" font-family="ui-monospace, Consolas, monospace" ` +
@@ -339,7 +398,7 @@
   function regen() {
     const seed = parseInt(seedEl.value, 10) || 0;
     const count = parseInt(countEl.value, 10);
-    currentSVG = generateSVG(seed, paletteEl.value, count);
+    currentSVG = generateSVG(seed, paletteEl.value, count, brushEl.value);
     artEl.innerHTML = currentSVG;
     const hash = sha256Hex(currentSVG);
     fpEl.innerHTML = `内容指纹 sha256 <b>${hash.slice(0, 12)}…</b> · ${currentSVG.length} 字符`;
@@ -358,12 +417,13 @@
   countEl.addEventListener('input', () => { countOut.textContent = countEl.value; });
   countEl.addEventListener('change', regen);
   paletteEl.addEventListener('change', regen);
+  brushEl.addEventListener('change', regen);
 
   document.getElementById('download').addEventListener('click', () => {
     const blob = new Blob([currentSVG], { type: 'image/svg+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `code2svg-${seedEl.value}-${paletteEl.value}.svg`;
+    a.download = `code2svg-${seedEl.value}-${paletteEl.value}-${brushEl.value}.svg`;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);

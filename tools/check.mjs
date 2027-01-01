@@ -47,7 +47,7 @@ const EXPECTED = {
   'demos/code2video/index.html': ['id="screen"', 'id="code"', 'id="preset"', 'id="run"', 'id="export"'],
   'demos/code23d/index.html': ['id="canvasHost"', 'id="code"', 'id="preset"', 'id="build"', 'id="stl"', 'importmap'],
   'demos/code2music/index.html': ['id="code"', 'id="preset"', 'id="render"', 'id="download"', 'id="wave"', 'id="grid"', 'id="abc"', 'id="json-export"', 'id="json-import"'],
-  'demos/code2svg/index.html': ['id="seed"', 'id="palette"', 'id="art"', 'id="download"', 'id="fp"'],
+  'demos/code2svg/index.html': ['id="seed"', 'id="palette"', 'id="brush"', 'id="art"', 'id="download"', 'id="fp"'],
   'demos/code2ui/index.html': ['id="code"', 'id="preset"', 'id="run"', 'id="preview"', 'id="source"', 'id="download"', 'id="err"', 'id="json-export"', 'id="json-import"', 'id="prompt-copy"'],
   'demos/code2shader/index.html': ['id="canvas"', 'id="code"', 'id="preset"', 'id="t"', 'id="play"', 'id="run"', 'id="download"', 'id="status"', 'id="fp"', 'id="fallback"']
 };
