@@ -33,7 +33,7 @@
   .title { font-weight: 700; }
   .title span { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 6px; }
   .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  button, select, input { font: inherit; }
+  button, select, input, textarea { font: inherit; }
   select, input[type="number"] {
     background: var(--panel); color: var(--ink);
     border: 1px solid var(--line); border-radius: 8px;
@@ -74,6 +74,24 @@
     border-bottom: 1px solid var(--line);
   }
   .fp b { color: var(--cyan); font-weight: 600; }
+  .brush-ed {
+    padding: 10px 14px 12px; border-bottom: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .brush-ed[hidden] { display: none; }
+  .brush-ed .lab { font-size: 12px; color: var(--dim); line-height: 1.5; }
+  .brush-ed .lab code { color: var(--cyan); }
+  #brushCode {
+    width: 100%; height: 128px; resize: vertical; box-sizing: border-box;
+    background: #0d1018; color: #9fb0c9; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 11px; line-height: 1.55; white-space: pre; tab-size: 2;
+  }
+  .brush-err {
+    font-size: 11px; line-height: 1.5; color: #fca5a5;
+    font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap;
+  }
+  .brush-err[hidden] { display: none; }
   pre#src {
     flex: 1; margin: 0; padding: 12px 14px; overflow: auto;
     font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -144,11 +162,17 @@
           <option value="line">Line（线条）</option>
           <option value="ribbon">Ribbon（飘带）</option>
           <option value="bead">Bead（点彩）</option>
+          <option value="custom">Custom（自定义程序）</option>
         </select>
       </div>
     </div>
+    <div class="brush-ed" id="brushEd" hidden>
+      <div class="lab">笔触程序 <code>marks(pts, w, op, color) → SVG 元素串</code>：改程序只换落墨，轨迹不变；写成纯函数（别用 Math.random / Date）。</div>
+      <textarea id="brushCode" spellcheck="false" wrap="off" aria-label="自定义笔触程序"></textarea>
+      <div class="brush-err" id="brushErr" hidden></div>
+    </div>
     <div class="hint">
-      同一个种子永远生成同一张图：<code>svg = f(seed, palette, count, brush)</code>。右侧预览就是下面这段 SVG 代码渲染的结果——<b>矢量图不是图片，是可编辑的代码</b>。三支笔触（line / ribbon / bead）都是 <code>&lt;pure&gt;</code> 块里的纯函数 <code>marks(pts, w, op, color) → SVG 元素</code>：同一种子下轨迹完全相同，换笔触只换「如何落墨」。内容指纹由页面内的纯 JS SHA-256 现算，Node 回归锁定同一个值——浏览器与 Node 逐字节一致。
+      同一个种子永远生成同一张图：<code>svg = f(seed, palette, count, brush)</code>。右侧预览就是下面这段 SVG 代码渲染的结果——<b>矢量图不是图片，是可编辑的代码</b>。三支内置笔触（line / ribbon / bead）都是 <code>&lt;pure&gt;</code> 块里的纯函数 <code>marks(pts, w, op, color) → SVG 元素</code>：同一种子下轨迹完全相同，换笔触只换「如何落墨」；选 Custom 可直接在页面里改写这支笔触程序。内容指纹由页面内的纯 JS SHA-256 现算，Node 回归锁定同一个值——浏览器与 Node 逐字节一致。
     </div>
     <div class="fp" id="fp"></div>
     <pre id="src"></pre>
@@ -167,6 +191,9 @@
   const countOut = document.getElementById('countOut');
   const paletteEl = document.getElementById('palette');
   const brushEl = document.getElementById('brush');
+  const brushEdEl = document.getElementById('brushEd');
+  const brushCodeEl = document.getElementById('brushCode');
+  const brushErrEl = document.getElementById('brushErr');
   const artEl = document.getElementById('art');
   const srcEl = document.getElementById('src');
   const fpEl = document.getElementById('fp');
@@ -255,10 +282,44 @@
     }
   };
 
-  function generateSVG(seed, paletteKey, count, brushKey) {
+  // 自定义笔触的默认程序：与内置三支同构，是 (pts, w, op, color) → SVG 元素串 的纯函数，可在页面里直接改写
+  const CUSTOM_BRUSH_SRC = `// 自定义笔触：pts 是轨迹点 [x, y][]，w 线宽，op 不透明度，color 颜色
+// 返回 SVG 元素字符串；写成纯函数（别用 Math.random / Date），同一输入永远同一输出。
+let out = '';
+for (let k = 0; k < pts.length; k += 3) {
+  const r = w * 0.9;
+  out += '<rect x="' + (pts[k][0] - r).toFixed(1) + '" y="' + (pts[k][1] - r).toFixed(1) +
+    '" width="' + (2 * r).toFixed(1) + '" height="' + (2 * r).toFixed(1) +
+    '" fill="' + color + '" fill-opacity="' + op.toFixed(2) + '"/>';
+}
+return out;`;
+
+  // 自定义笔触编译器：把用户写的函数体包成 marks(pts, w, op, color)，先用一条样例轨迹试跑；
+  // 语法错 / 运行错 / 返回值不是字符串都返回可读错误（页面据此保留上一张图）。
+  function compileBrush(code) {
+    let fn;
+    try {
+      fn = new Function('pts', 'w', 'op', 'color', '"use strict";\n' + String(code == null ? '' : code));
+    } catch (e) {
+      return { err: '笔触程序语法错误：' + (e && e.message ? e.message : e) };
+    }
+    try {
+      const probe = fn([[100, 100], [110, 104], [120, 112]], 1.2, 0.5, '#38bdf8');
+      if (typeof probe !== 'string') {
+        return { err: '笔触程序必须返回 SVG 元素字符串（实际返回 ' + typeof probe + '）' };
+      }
+    } catch (e) {
+      return { err: '笔触程序运行出错：' + (e && e.message ? e.message : e) };
+    }
+    return { fn };
+  }
+
+  function generateSVG(seed, paletteKey, count, brushKey, customFn) {
     const pal = PALETTES[paletteKey] || PALETTES.aurora;
-    const bk = BRUSHES[brushKey] ? brushKey : 'line';
-    const brush = BRUSHES[bk];
+    // 只有选 custom 且传入了合法的笔触函数才走自定义；否则按未知笔触回退 line
+    const isCustom = brushKey === 'custom' && typeof customFn === 'function';
+    const bk = isCustom ? 'custom' : (BRUSHES[brushKey] ? brushKey : 'line');
+    const brush = isCustom ? { label: '自定义 Custom', marks: customFn } : BRUSHES[bk];
     const R = mulberry32(seed >>> 0);
     const parts = [];
 
@@ -395,10 +456,31 @@
 
   let currentSVG = '';
 
+  function showBrushErr(msg) {
+    if (!msg) { brushErrEl.hidden = true; brushErrEl.textContent = ''; return; }
+    brushErrEl.hidden = false;
+    brushErrEl.textContent = msg;
+  }
+
   function regen() {
     const seed = parseInt(seedEl.value, 10) || 0;
     const count = parseInt(countEl.value, 10);
-    currentSVG = generateSVG(seed, paletteEl.value, count, brushEl.value);
+    const brushKey = brushEl.value;
+    let customFn = null;
+    if (brushKey === 'custom') {
+      const res = compileBrush(brushCodeEl.value);
+      if (res.err) { showBrushErr(res.err); return; } // 编译失败保留上一张图（与 code2shader 同口径）
+      customFn = res.fn;
+    }
+    let svg;
+    try {
+      svg = generateSVG(seed, paletteEl.value, count, brushKey, customFn);
+    } catch (e) {
+      showBrushErr('笔触程序运行出错：' + (e && e.message ? e.message : e));
+      return;
+    }
+    showBrushErr(null);
+    currentSVG = svg;
     artEl.innerHTML = currentSVG;
     const hash = sha256Hex(currentSVG);
     fpEl.innerHTML = `内容指纹 sha256 <b>${hash.slice(0, 12)}…</b> · ${currentSVG.length} 字符`;
@@ -417,7 +499,15 @@
   countEl.addEventListener('input', () => { countOut.textContent = countEl.value; });
   countEl.addEventListener('change', regen);
   paletteEl.addEventListener('change', regen);
-  brushEl.addEventListener('change', regen);
+  brushEl.addEventListener('change', () => {
+    brushEdEl.hidden = brushEl.value !== 'custom';
+    regen();
+  });
+  let brushDebounce = 0;
+  brushCodeEl.addEventListener('input', () => {
+    clearTimeout(brushDebounce);
+    brushDebounce = setTimeout(regen, 350);
+  });
 
   document.getElementById('download').addEventListener('click', () => {
     const blob = new Blob([currentSVG], { type: 'image/svg+xml' });
@@ -439,6 +529,7 @@
     }
   });
 
+  brushCodeEl.value = CUSTOM_BRUSH_SRC;
   regen();
 })();
 </script>

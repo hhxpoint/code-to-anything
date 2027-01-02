@@ -822,7 +822,7 @@ function regress3d(check) {
 
 function regressSvg(check) {
   const W = 'regress/code2svg';
-  const s = loadPure('demos/code2svg/index.html', ['W', 'H', 'PALETTES', 'BRUSHES', 'generateSVG', 'sha256Hex']);
+  const s = loadPure('demos/code2svg/index.html', ['W', 'H', 'PALETTES', 'BRUSHES', 'CUSTOM_BRUSH_SRC', 'compileBrush', 'generateSVG', 'sha256Hex']);
 
   // 画布尺寸与配色表
   check(s.W === 900 && s.H === 1200, W, `画布尺寸偏离基准：${s.W}x${s.H}`);
@@ -970,6 +970,69 @@ function regressSvg(check) {
   check(
     sha256(lockBrush) === '54e72b4ebc0fe41a66fc31da3bdd42c3c146f8ab9a225f64523a7375af78a564',
     W, 'code2svg 三笔触组合哈希偏离基准'
+  );
+
+  // 自定义笔触程序（页面内可改写 marks）：默认程序可编译，三类错误各有可读文案
+  const loadedCustom = s.compileBrush(s.CUSTOM_BRUSH_SRC);
+  check(
+    typeof loadedCustom.fn === 'function' && loadedCustom.err === undefined,
+    W, 'CUSTOM_BRUSH_SRC 应能编译为笔触函数'
+  );
+  const errSyntax = s.compileBrush('let x = ;').err || '';
+  const errType = s.compileBrush('return 42;').err || '';
+  const errRuntime = s.compileBrush('throw new Error("boom");').err || '';
+  check(
+    errSyntax.includes('语法错误') &&
+    errType.includes('必须返回 SVG 元素字符串') && errType.includes('number') &&
+    errRuntime.includes('运行出错') && errRuntime.includes('boom') &&
+    (s.compileBrush('').err || '').includes('必须返回 SVG 元素字符串'),
+    W, 'compileBrush 错误分类（语法 / 返回值 / 运行）偏离基准'
+  );
+
+  // 自定义笔触输出：确定、与内置三支互异、结构正常、标题带 · custom
+  const custom = s.generateSVG(20261213, 'aurora', 280, 'custom', loadedCustom.fn);
+  check(
+    s.generateSVG(20261213, 'aurora', 280, 'custom', loadedCustom.fn) === custom &&
+    custom !== def && custom !== ribbon && custom !== bead &&
+    !/NaN|undefined|Infinity/.test(custom) &&
+    custom.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200"') &&
+    custom.trimEnd().endsWith('</svg>') &&
+    custom.includes('280 strokes · custom</text>') &&
+    (custom.match(/<rect /g) || []).length > 280,
+    W, '自定义笔触输出应确定、互异、结构正常且标题带 · custom'
+  );
+
+  // 未传合法笔触函数时回退 line（与默认输出逐字节一致）
+  check(
+    s.generateSVG(20261213, 'aurora', 280, 'custom') === def &&
+    s.generateSVG(20261213, 'aurora', 280, 'custom', 'not-a-function') === def,
+    W, '自定义笔触缺少合法函数时应回退 line'
+  );
+
+  // 同轨迹不变量：自定义笔触拿到的 pts 与内置笔触完全相同（首条流线起点 102.7, 670.5）
+  const probeBrush = s.compileBrush(
+    'return pts[0][0].toFixed(1) + "," + pts[0][1].toFixed(1) + "|" + pts[pts.length - 1][0].toFixed(1) + "," + pts[pts.length - 1][1].toFixed(1);'
+  ).fn;
+  const probeOut = s.generateSVG(20261213, 'aurora', 280, 'custom', probeBrush);
+  check(
+    probeOut.includes('\n102.7,670.5|') && probeOut.includes('280 strokes · custom</text>'),
+    W, '自定义笔触与内置笔触应共享同一轨迹（首条流线起点 102.7, 670.5）'
+  );
+
+  // 页面内 sha256Hex 对自定义笔触输出同样与 Node crypto 一致 + 哈希锁 + 组合锁
+  check(s.sha256Hex(custom) === sha256(custom), W, 'sha256Hex 与 Node crypto 不一致（自定义笔触）');
+  check(
+    sha256(custom) === '10cfea04d3c91b4f9da0d4a8bf0d926a71dcf0c19e9308f58ad2090eb6fb6823',
+    W, '自定义笔触输出哈希偏离基准'
+  );
+  const lockCustom = JSON.stringify({
+    code: sha256(s.CUSTOM_BRUSH_SRC),
+    out: sha256(custom),
+    len: [s.CUSTOM_BRUSH_SRC.length, custom.length]
+  });
+  check(
+    sha256(lockCustom) === '7c28d16d80be3124df8c8a9dd49481fa30254303bc5491df837a7ba1e4a05e9d',
+    W, 'code2svg 自定义笔触组合哈希偏离基准'
   );
 }
 

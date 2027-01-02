@@ -26,7 +26,7 @@
 | **code2video** | 代码 → 视频 | 时间轴函数 DSL 逐帧渲染 Canvas 动画，可导出 WebM；预设关键帧的绘图指令序列（记录式假 ctx）以 sha256 锁定进回归 | [demos/code2video](demos/code2video/) |
 | **code23d** | 代码 → 3D / CAD | 参数化中空花瓶（闭合旋转体）与齿轮代码 → Three.js 网格 → 确定性质检（水密 / 退化面 / 非流形诊断（重复面 vs 真非流形边 + 首个坐标）/ 体积 / 表面积 / 重心 / PLA 质量估算 / 按高度 8 层质量分布）→ 导出可 3D 打印的 STL | [demos/code23d](demos/code23d/) |
 | **code2music** | 代码 → 音频 | 16 步 pattern DSL → 离线合成 WAV；步进网格与代码双向同步；`transpose` 移调同步反映到音频与 ABC 乐谱；工程可与 JSON 往返 | [demos/code2music](demos/code2music/) |
-| **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报；三支纯函数笔触（line / ribbon / bead，`marks(pts, w, op, color) → SVG 元素`，同一种子轨迹不变、只换落墨）；页面内纯 JS SHA-256 内容指纹，Node 回归锁定同一值（浏览器与 Node 逐字节一致） | [demos/code2svg](demos/code2svg/) |
+| **code2svg** | 代码 → 矢量图 | 种子化流场直接生成可编辑的 SVG 海报；三支纯函数笔触（line / ribbon / bead，`marks(pts, w, op, color) → SVG 元素`，同一种子轨迹不变、只换落墨）＋ Custom 自定义笔触程序（页面内直接改写 marks 函数体，`compileBrush` 编译与可读报错、失败保留上一张图）；页面内纯 JS SHA-256 内容指纹，Node 回归锁定同一值（浏览器与 Node 逐字节一致） | [demos/code2svg](demos/code2svg/) |
 | **code2ui** | 代码 → 界面 | 声明式 UI DSL（卡片 / 行 / 统计 / 进度条 / 表单）经纯函数编译为语义化 HTML，`token` 覆盖主题令牌，预览即导出；DSL ⇄ JSON AST 往返；`buildPrompt()` 生成可喂给 LLM 的组件库提示词 | [demos/code2ui](demos/code2ui/) |
 | **code2shader** | 代码 → 着色器 | GLSL 片段着色器（`u_res` / `u_time`）经 WebGL 编译为逐像素画面，`pixel = f(code, t)`；编译错误行号映射回用户代码，源码指纹 sha256 由 Node 回归锁定；3 个预设，导出 PNG | [demos/code2shader](demos/code2shader/) |
 
@@ -46,7 +46,7 @@ python -m http.server 8000
 
 ## 验证
 
-零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` / `recordFrame` / `buildFragment` / `marks` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算、关键帧绘图指令流与错误用例）：
+零依赖静态门禁——HTML 结构、内联脚本语法、import map、本地链接、HTTP 200（Node ≥ 18），外加**纯函数回归**（从 demo 内联脚本的 `// <pure>` 块提取 `parse` / `compile` / `buildAbc` / `recordFrame` / `buildFragment` / `marks` / `compileBrush` 等纯函数，在 Node 中校验确定性哈希、JSON 往返、移调反算、关键帧绘图指令流、笔触编译错误与错误用例）：
 
 ```bash
 node tools/check.mjs
